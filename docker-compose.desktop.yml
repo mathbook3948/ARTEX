@@ -39,6 +39,16 @@ services:
       - data:/app/data
       - keys:/app/keys
       - skills:/app/skills
+  artex-runner:
+    # The runner and the workers it starts must see the task workspaces and the
+    # egress audit logs the panel sees, so the runner mounts the same data volume
+    # in place of the base ./data/tasks and ./data/egress-audit binds, and gives
+    # each worker and proxy its directory as a subpath of that volume (Docker 26
+    # or later). The keys volume stays out of the runner. !override drops the
+    # base list: an extra identity mount added there must be repeated here.
+    volumes: !override
+      - ${ARTEX_DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock
+      - data:/app/data
 
 volumes:
   data:

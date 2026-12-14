@@ -126,6 +126,9 @@ type DockerBackend struct {
 	tasks          map[string]*taskContainers
 	runtimeChecked bool
 	runtimeGVisor  bool
+	// apiVersion caches the engine's API version for checkSubpathMounts,
+	// guarded by mu.
+	apiVersion string
 	// hostRootMu guards cfg.HostWorkspaceRoot, cfg.HostAuditRoot and
 	// cfg.HostKeysRoot: tasks are set up concurrently and each setup may
 	// record a host root discovered from the runner's own mounts.
@@ -537,6 +540,9 @@ var (
 )
 
 func (b *DockerBackend) createContainer(ctx context.Context, name string, spec map[string]any) (string, error) {
+	if err := b.checkSubpathMounts(ctx, spec); err != nil {
+		return "", fmt.Errorf("create container %s: %w", name, err)
+	}
 	resp, err := b.dockerDo(ctx, http.MethodPost, "/containers/create?name="+url.QueryEscape(name), spec)
 	if err != nil {
 		return "", err
@@ -655,11 +661,53 @@ func (b *DockerBackend) reclaimNameHolder(ctx context.Context, name string, spec
 
 // mountPair is one mount of the runner's own container. Type is the Docker mount
 // type ("bind", "volume", "tmpfs"); only a bind maps a real host path, so callers
-// that resolve a host path from a destination must require Type == "bind".
+// that resolve a host path from a destination must require Type == "bind". Name
+// is the volume name of a "volume" mount.
 type mountPair struct {
 	Source      string `json:"Source"`
 	Destination string `json:"Destination"`
 	Type        string `json:"Type"`
+	Name        string `json:"Name,omitempty"`
+}
+
+// hostDir is where the engine finds a directory the runner sees. A directory on
+// a bind mount is reached by its host path. A directory inside a named volume is
+// reached as a subpath of that volume: the volume's data path (Path) lives in
+// the engine's own filesystem, which on Docker Desktop is inside its VM, so a
+// worker mounts the volume itself rather than binding that path.
+type hostDir struct {
+	Path    string
+	Volume  string
+	Subpath string
+}
+
+func (d hostDir) join(elem ...string) hostDir {
+	d.Path = filepath.Join(append([]string{d.Path}, elem...)...)
+	if d.Volume != "" {
+		d.Subpath = filepath.Join(append([]string{d.Subpath}, elem...)...)
+	}
+	return d
+}
+
+// addMount mounts d at target in a container's HostConfig: a host path as a
+// Binds entry, a volume directory as a Mounts entry with its subpath (Engine
+// API 1.45, Docker 26).
+func addMount(hostCfg map[string]any, d hostDir, target string, readOnly bool) {
+	if d.Volume == "" {
+		mode := "rw"
+		if readOnly {
+			mode = "ro"
+		}
+		binds, _ := hostCfg["Binds"].([]string)
+		hostCfg["Binds"] = append(binds, d.Path+":"+target+":"+mode)
+		return
+	}
+	m := map[string]any{"Type": "volume", "Source": d.Volume, "Target": target, "ReadOnly": readOnly}
+	if d.Subpath != "" {
+		m["VolumeOptions"] = map[string]any{"Subpath": d.Subpath}
+	}
+	mounts, _ := hostCfg["Mounts"].([]map[string]any)
+	hostCfg["Mounts"] = append(mounts, m)
 }
 
 // selfMounts inspects the runner's own container (by hostname) via the Docker API
@@ -701,36 +749,157 @@ func (b *DockerBackend) hostPathForDest(ctx context.Context, dest string) string
 	return ""
 }
 
-func (b *DockerBackend) resolveHostWorkspaceRoot(ctx context.Context) string {
-	cur := b.hostRoot(&b.cfg.HostWorkspaceRoot)
-	if filepath.IsAbs(cur) && cur != b.cfg.WorkspaceRoot {
-		return cur
+// minSubpathAPI is the first Engine API version (Docker 26) that honours a
+// volume mount's VolumeOptions.Subpath.
+const minSubpathAPI = "1.45"
+
+// checkSubpathMounts refuses a spec that mounts a volume subpath on an engine
+// older than minSubpathAPI. Such an engine ignores the subpath and mounts the
+// whole volume, which would hand a worker every task's files.
+func (b *DockerBackend) checkSubpathMounts(ctx context.Context, spec map[string]any) error {
+	hostCfg, _ := spec["HostConfig"].(map[string]any)
+	mounts, _ := hostCfg["Mounts"].([]map[string]any)
+	subpath := false
+	for _, m := range mounts {
+		if _, ok := m["VolumeOptions"]; ok {
+			subpath = true
+			break
+		}
 	}
-	// When running inside Docker (artex-runner container), inspect our own container
-	// mounts via the Docker API to discover the exact host path backing WorkspaceRoot.
-	if h := b.hostPathForDest(ctx, b.cfg.WorkspaceRoot); h != "" {
-		b.setHostRoot(&b.cfg.HostWorkspaceRoot, h)
-		return h
+	if !subpath {
+		return nil
+	}
+	v, err := b.engineAPIVersion(ctx)
+	if err != nil {
+		return fmt.Errorf("volume subpath mounts need the engine API version: %w", err)
+	}
+	if !apiVersionAtLeast(v, minSubpathAPI) {
+		return fmt.Errorf("the engine API %s is older than %s and would mount the whole volume instead of the task's subpath; update Docker to 26 or later", v, minSubpathAPI)
+	}
+	return nil
+}
+
+func (b *DockerBackend) engineAPIVersion(ctx context.Context) (string, error) {
+	b.mu.Lock()
+	v := b.apiVersion
+	b.mu.Unlock()
+	if v != "" {
+		return v, nil
+	}
+	resp, err := b.dockerDo(ctx, http.MethodGet, "/version", nil)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("GET /version: HTTP %d", resp.StatusCode)
+	}
+	var info struct {
+		APIVersion string `json:"ApiVersion"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return "", fmt.Errorf("GET /version: %w", err)
+	}
+	if info.APIVersion == "" {
+		return "", errors.New("GET /version: no ApiVersion")
+	}
+	b.mu.Lock()
+	b.apiVersion = info.APIVersion
+	b.mu.Unlock()
+	return info.APIVersion, nil
+}
+
+// apiVersionAtLeast compares two "major.minor" Engine API versions. A version
+// that does not parse is never at least min.
+func apiVersionAtLeast(v, min string) bool {
+	parse := func(s string) (int, int, bool) {
+		maj, mnr, ok := strings.Cut(s, ".")
+		a, err1 := strconv.Atoi(maj)
+		b, err2 := strconv.Atoi(mnr)
+		return a, b, ok && err1 == nil && err2 == nil
+	}
+	va, vb, ok1 := parse(v)
+	ma, mb, ok2 := parse(min)
+	if !ok1 || !ok2 {
+		return false
+	}
+	return va > ma || (va == ma && vb >= mb)
+}
+
+// hostDirForDest returns where the engine finds dest, from the runner's own bind
+// or volume mount that holds it (the one with the longest destination), or false
+// if no such mount exists. The Desktop compose overlay mounts the whole data
+// volume at /app/data, so the workspace and audit roots are subpaths of it.
+func (b *DockerBackend) hostDirForDest(ctx context.Context, dest string) (hostDir, bool) {
+	clean := filepath.Clean(dest)
+	var best mountPair
+	bestDest := ""
+	for _, m := range b.selfMounts(ctx) {
+		if m.Source == "" || (m.Type != "bind" && (m.Type != "volume" || m.Name == "")) {
+			continue
+		}
+		d := filepath.Clean(m.Destination)
+		if d == "/" || (d != clean && !strings.HasPrefix(clean, d+"/")) {
+			continue
+		}
+		if len(d) > len(bestDest) {
+			best, bestDest = m, d
+		}
+	}
+	if bestDest == "" {
+		return hostDir{}, false
+	}
+	rel, err := filepath.Rel(bestDest, clean)
+	if err != nil {
+		return hostDir{}, false
+	}
+	hd := hostDir{Path: filepath.Join(best.Source, rel)}
+	if best.Type == "volume" {
+		hd.Volume = best.Name
+		if rel != "." {
+			hd.Subpath = rel
+		}
+	}
+	return hd, true
+}
+
+// rootHostDir resolves one of the runner's roots: an absolute operator override
+// first, then the runner's own mount (a host path found this way is kept in
+// field), then the configured path made absolute.
+func (b *DockerBackend) rootHostDir(ctx context.Context, field *string, root string) hostDir {
+	cur := b.hostRoot(field)
+	if filepath.IsAbs(cur) && cur != root {
+		return hostDir{Path: cur}
+	}
+	if d, ok := b.hostDirForDest(ctx, root); ok {
+		if d.Volume == "" {
+			b.setHostRoot(field, d.Path)
+		}
+		return d
 	}
 	if abs, err := filepath.Abs(cur); err == nil {
-		return abs
+		return hostDir{Path: abs}
 	}
-	return cur
+	return hostDir{Path: cur}
+}
+
+func (b *DockerBackend) workspaceHostDir(ctx context.Context) hostDir {
+	return b.rootHostDir(ctx, &b.cfg.HostWorkspaceRoot, b.cfg.WorkspaceRoot)
+}
+
+func (b *DockerBackend) auditHostDir(ctx context.Context) hostDir {
+	return b.rootHostDir(ctx, &b.cfg.HostAuditRoot, b.cfg.AuditRoot)
+}
+
+// resolveHostWorkspaceRoot and resolveHostAuditRoot return the engine-side path
+// of the root, which the extra-bind policy refuses whether it is a host
+// directory or the data path of a volume.
+func (b *DockerBackend) resolveHostWorkspaceRoot(ctx context.Context) string {
+	return b.workspaceHostDir(ctx).Path
 }
 
 func (b *DockerBackend) resolveHostAuditRoot(ctx context.Context) string {
-	cur := b.hostRoot(&b.cfg.HostAuditRoot)
-	if filepath.IsAbs(cur) && cur != b.cfg.AuditRoot {
-		return cur
-	}
-	if h := b.hostPathForDest(ctx, b.cfg.AuditRoot); h != "" {
-		b.setHostRoot(&b.cfg.HostAuditRoot, h)
-		return h
-	}
-	if abs, err := filepath.Abs(cur); err == nil {
-		return abs
-	}
-	return cur
+	return b.auditHostDir(ctx).Path
 }
 
 // resolveHostKeysRoot returns the host path backing the key dir, used only to refuse
@@ -755,9 +924,9 @@ func (b *DockerBackend) resolveHostKeysRoot(ctx context.Context) string {
 		b.setHostRoot(&b.cfg.HostKeysRoot, h)
 		return h
 	}
-	if hostWS := b.resolveHostWorkspaceRoot(ctx); hostWS != b.cfg.WorkspaceRoot {
+	if ws := b.workspaceHostDir(ctx); ws.Volume == "" && ws.Path != b.cfg.WorkspaceRoot {
 		if rel, err := filepath.Rel(b.cfg.WorkspaceRoot, b.cfg.KeysRoot); err == nil {
-			if h := filepath.Clean(filepath.Join(hostWS, rel)); filepath.IsAbs(h) {
+			if h := filepath.Clean(filepath.Join(ws.Path, rel)); filepath.IsAbs(h) {
 				b.setHostRoot(&b.cfg.HostKeysRoot, h)
 				return h
 			}
@@ -821,16 +990,16 @@ func (b *DockerBackend) buildExtraBindPolicy(ctx context.Context) extraBindPolic
 	return p
 }
 
-func (b *DockerBackend) hostTaskDir(ctx context.Context, taskID string) string {
-	return filepath.Join(b.resolveHostWorkspaceRoot(ctx), taskID)
+func (b *DockerBackend) hostTaskDir(ctx context.Context, taskID string) hostDir {
+	return b.workspaceHostDir(ctx).join(taskID)
 }
 
 func (b *DockerBackend) localTaskDir(taskID string) string {
 	return filepath.Join(b.cfg.WorkspaceRoot, taskID)
 }
 
-func (b *DockerBackend) hostAuditDir(ctx context.Context, taskID string) string {
-	return filepath.Join(b.resolveHostAuditRoot(ctx), taskID)
+func (b *DockerBackend) hostAuditDir(ctx context.Context, taskID string) hostDir {
+	return b.auditHostDir(ctx).join(taskID)
 }
 
 func (b *DockerBackend) localAuditDir(taskID string) string {
@@ -841,8 +1010,8 @@ func (b *DockerBackend) localAuditDir(taskID string) string {
 // the runner writes, next to the per-task audit directories: "_capture-ca"
 // cannot be a task id. The worker mounts its own task's directory read-only;
 // the proxy's audit mount never includes it.
-func (b *DockerBackend) hostCaptureDir(ctx context.Context, taskID string) string {
-	return filepath.Join(b.resolveHostAuditRoot(ctx), "_capture-ca", taskID)
+func (b *DockerBackend) hostCaptureDir(ctx context.Context, taskID string) hostDir {
+	return b.auditHostDir(ctx).join("_capture-ca", taskID)
 }
 
 func (b *DockerBackend) localCaptureDir(taskID string) string {
@@ -1260,9 +1429,9 @@ func (b *DockerBackend) ensureTaskStateCapture(ctx context.Context, tc *taskCont
 				"Memory":         int64(256 << 20),
 				"NanoCpus":       int64(500_000_000),
 				"NetworkMode":    netName,
-				"Binds":          []string{b.hostAuditDir(ctx, taskID) + ":/audit:rw"},
 			},
 		}
+		addMount(proxySpec["HostConfig"].(map[string]any), b.hostAuditDir(ctx, taskID), "/audit", false)
 		// Omit "Dns" when unset so the serialized spec stays byte-identical
 		// to the pre-feature form for ARTEX_TASK_DNS-less deployments.
 		if len(b.cfg.TaskDNS) > 0 {
@@ -1277,7 +1446,7 @@ func (b *DockerBackend) ensureTaskStateCapture(ctx context.Context, tc *taskCont
 				if err := b.writeTaskResolverFile(); err != nil {
 					return nil, fmt.Errorf("write task resolver file: %w", err)
 				}
-				hostCfg["Binds"] = append(hostCfg["Binds"].([]string), filepath.Join(b.resolveHostAuditRoot(ctx), resolverDirName, resolverFileName)+":/etc/resolv.conf:ro")
+				addMount(hostCfg, b.auditHostDir(ctx).join(resolverDirName, resolverFileName), "/etc/resolv.conf", true)
 			}
 		}
 		pid, err := b.createContainer(ctx, proxyName, proxySpec)
@@ -1362,12 +1531,14 @@ func (b *DockerBackend) ensureTaskStateCapture(ctx context.Context, tc *taskCont
 					WorkerPycachePrefix + "/tmp":       fmt.Sprintf("rw,noexec,nosuid,size=64m,uid=%d,gid=%d,mode=0700", WorkerUID, WorkerGID),
 					WorkerPycachePrefix + "/home/exec": fmt.Sprintf("rw,noexec,nosuid,size=64m,uid=%d,gid=%d,mode=0700", WorkerUID, WorkerGID),
 				},
-				"Binds": append(
-					[]string{b.hostTaskDir(ctx, taskID) + ":/workspace:rw"},
-					b.workerExtraBinds(ctx)...,
-				),
 				"NetworkMode": netName,
 			},
+		}
+		workerHC := workerSpec["HostConfig"].(map[string]any)
+		addMount(workerHC, b.hostTaskDir(ctx, taskID), "/workspace", false)
+		if extra := b.workerExtraBinds(ctx); len(extra) > 0 {
+			binds, _ := workerHC["Binds"].([]string)
+			workerHC["Binds"] = append(binds, extra...)
 		}
 		withCapture := b.cfg.CaptureUpstream != ""
 		if withCapture {
@@ -1376,8 +1547,7 @@ func (b *DockerBackend) ensureTaskStateCapture(ctx context.Context, tc *taskCont
 			if err := os.MkdirAll(b.localCaptureDir(taskID), 0o755); err != nil {
 				return nil, fmt.Errorf("create capture CA directory: %w", err)
 			}
-			hc := workerSpec["HostConfig"].(map[string]any)
-			hc["Binds"] = append(hc["Binds"].([]string), b.hostCaptureDir(ctx, taskID)+":"+WorkerCaptureDir+":ro")
+			addMount(workerSpec["HostConfig"].(map[string]any), b.hostCaptureDir(ctx, taskID), WorkerCaptureDir, true)
 			workerSpec["Labels"].(map[string]string)[labelCaptureCA] = "1"
 		}
 		if b.cfg.WorkerKVM {

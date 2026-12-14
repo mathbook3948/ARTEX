@@ -73,7 +73,8 @@ docker compose logs artex | grep "Setup token"
 > **On Docker Desktop for Windows or macOS**, add the Desktop overlay so agent isolation holds:
 > run the two build commands above, then start with
 > `docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d`. Without it the
-> `artex` container crash-loops on the isolation self-test. See
+> `artex` container crash-loops on the isolation self-test. `./install.sh` turns the overlay on by
+> itself on macOS and Docker Desktop. See
 > [Docker Desktop on Windows and macOS](#docker-desktop-on-windows-and-macos).
 
 > Multi-arch release images (`linux/amd64`, `linux/arm64`) are published to GitHub Container
@@ -512,7 +513,13 @@ cannot write to them; on Docker Desktop it cannot: Windows/WSL forces the bind m
 
 Layer `docker-compose.desktop.yml` over the base file to swap those three host bind mounts for
 Docker-managed named volumes, which live inside the VM's own filesystem where the server's
-permission hardening takes effect, so isolation stays **enabled** (no `-dev-insecure-no-isolation`):
+permission hardening takes effect, so isolation stays **enabled** (no `-dev-insecure-no-isolation`).
+The overlay also mounts the `data` volume into `artex-runner` in place of its `./data/tasks` and
+`./data/egress-audit` binds, and the runner gives each worker, MCP container and egress proxy its
+task directory as a subpath of that volume, so the panel and the sandbox read and write the same
+workspaces. Volume subpaths need Docker 26 or later (Engine API 1.45); on an older engine the runner
+refuses to start a task rather than mount the whole volume. With `docker-compose.ghcr.yml`, use an
+`artex-runner` image from a release that includes this change.
 
 If you are migrating an **existing bind-mount deployment** whose Postgres database already holds
 encrypted secrets, seed the named `keys` and `data` volumes **before the first `up`** (or set
@@ -536,8 +543,18 @@ docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 docker compose -f docker-compose.ghcr.yml -f docker-compose.desktop.yml up -d
 ```
 
-Keep the same `-f` pair for every later `docker compose` command (`logs`, `up -d artex`, `down`,
-`cp`): `-f docker-compose.yml -f docker-compose.desktop.yml` for local builds, or
+`./install.sh` and `./update.sh` turn the overlay on by themselves where the engine needs it: on
+macOS with any engine (Docker Desktop, OrbStack, Colima and the rest all reach the checkout through
+a VM file share), on Docker Desktop for Linux and Windows, and when the checkout sits on a 9p share
+such as `/mnt/c` in WSL2. They write `COMPOSE_PATH_SEPARATOR=:` and
+`COMPOSE_FILE=docker-compose.yml:docker-compose.desktop.yml` to `.env`, so plain `docker compose`
+commands in the checkout use the overlay too, and they copy an existing `./keys` and `./data` into
+the named volumes before the first start, as the migration commands above do. A `COMPOSE_FILE`
+already in `.env` is kept; the scripts warn when it lacks the overlay on a host that needs it.
+
+Without `COMPOSE_FILE` in `.env`, keep the same `-f` pair for every later `docker compose` command
+(`logs`, `up -d artex`, `down`, `cp`): `-f docker-compose.yml -f docker-compose.desktop.yml` for
+local builds, or
 `-f docker-compose.ghcr.yml -f docker-compose.desktop.yml` when running the prebuilt GHCR image. The
 named volumes persist across rebuilds, but `data` and `keys` are no longer directly browsable at the
 project path — inspect or back them up with
