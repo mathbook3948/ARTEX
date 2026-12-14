@@ -16,6 +16,7 @@ import (
 // same guard the model-list path uses: without it, pointing the profile at an
 // internal host makes the server dial that host on every report_finding.
 func TestTriageHTTPClientGuard(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	s := &Server{}
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	if c := s.triageHTTPClient("http://127.0.0.1:8099/v1"); c != nil {

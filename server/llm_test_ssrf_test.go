@@ -53,6 +53,7 @@ func llmTestResolver(_ context.Context, host string) ([]netip.Addr, error) {
 // Loopback, private and metadata endpoints and proxies are refused before any
 // dial, whether named by IP literal or by a name resolving there.
 func TestLLMTestRefusesNonPublicTargetsBeforeDial(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	failDefaultTransportDials(t)
 	s := &Server{modelLookupIP: llmTestResolver}

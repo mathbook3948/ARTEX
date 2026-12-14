@@ -15,6 +15,7 @@ import (
 // URL: a name that passed the URL check and then resolves to loopback (DNS
 // rebinding) is still refused, while an allow-listed host:port is dialled.
 func TestGuardModelConfigChecksEveryDial(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	s := &Server{}
 	fake, hits := fakeModelServer(t)
