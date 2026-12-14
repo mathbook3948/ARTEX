@@ -24,6 +24,7 @@ func (h *triageSlogCapture) WithAttrs([]slog.Attr) slog.Handler { return h }
 func (h *triageSlogCapture) WithGroup(string) slog.Handler      { return h }
 
 func TestTriageRefusedBaseURLLogsSlogWarn(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	cap := &triageSlogCapture{}
 	prev := slog.Default()
 	slog.SetDefault(slog.New(cap))

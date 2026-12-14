@@ -93,8 +93,9 @@ type Server struct {
 	sessCache sessionCache
 
 	// Test-only seams for the model URL guard (pgListModels, testLLM). All remain zero/nil in
-	// production (strict public-only default; only exact host:port entries in
-	// ARTEX_LLM_PRIVATE_ENDPOINTS may resolve to private addresses).
+	// production (loopback and private addresses allowed by default; under
+	// ARTEX_LLM_PUBLIC_ONLY only exact host:port entries in
+	// ARTEX_LLM_PRIVATE_ENDPOINTS may resolve to them).
 	allowLoopbackModels bool
 	modelLookupIP       func(ctx context.Context, host string) ([]netip.Addr, error)
 	modelDialContext    func(ctx context.Context, network, addr string) (net.Conn, error)
@@ -1883,10 +1884,10 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	// The test sends a real request to the base URL and proxy the form names and
 	// returns the reply or the error text. Same guard as POST /api/llm/models:
-	// both URLs are validated before anything is sent (only public addresses,
-	// or an exact host:port listed in ARTEX_LLM_PRIVATE_ENDPOINTS), and every
-	// connection and redirect goes through it, so the button cannot reach
-	// loopback, private or instance-metadata addresses.
+	// both URLs are validated before anything is sent, and every connection
+	// and redirect goes through it, so the button cannot reach link-local or
+	// instance-metadata addresses (nor loopback and private ones under
+	// ARTEX_LLM_PUBLIC_ONLY, except exact ARTEX_LLM_PRIVATE_ENDPOINTS entries).
 	guard := newModelURLGuard(s)
 	var proxyURL *url.URL
 	if p := strings.TrimSpace(cfg.Proxy); p != "" {

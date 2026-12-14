@@ -26,6 +26,7 @@ var reservedModelAddrs = map[string][]string{
 }
 
 func TestLLMModelsRefusesReservedRanges(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	s := &Server{}
 	for name, addrs := range reservedModelAddrs {
@@ -68,6 +69,7 @@ func TestLLMModelsRefusesReservedRanges(t *testing.T) {
 // The dial-time guard refuses the same ranges, so a name that changes its
 // answer between the check and the connection gains nothing.
 func TestLLMModelsDialGuardRefusesReservedRanges(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	g := newModelURLGuard(&Server{})
 	for _, a := range []string{"100.64.0.1", "198.18.0.1", "192.0.0.1", "240.0.0.1", "0.0.0.1", "64:ff9b::a9fe:a9fe", "2002:a9fe:a9fe::1"} {

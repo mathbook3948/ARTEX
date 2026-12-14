@@ -2454,11 +2454,26 @@ func (s *Server) pgLLMPoolReset(w http.ResponseWriter, r *http.Request) {
 
 const maxModelRedirects = 5
 
-// LLMPrivateEndpointsEnv is an opt-in comma-separated allow-list of exact
-// host:port entries (for example "127.0.0.1:11434,host.docker.internal:11434")
-// that POST /api/llm/models may contact on loopback or private addresses.
-// Unset or empty enforces the strict public-only policy.
+// LLMPrivateEndpointsEnv is a comma-separated allow-list of exact host:port
+// entries (for example "127.0.0.1:11434,host.docker.internal:11434") that the
+// model URL guard may contact on loopback or private addresses. It matters only
+// under LLMPublicOnlyEnv: by default every loopback and private endpoint is
+// allowed.
 const LLMPrivateEndpointsEnv = "ARTEX_LLM_PRIVATE_ENDPOINTS"
+
+// LLMPublicOnlyEnv restores the strict policy when set to a true value: model
+// endpoints must be public unless their exact host:port is listed in
+// LLMPrivateEndpointsEnv. Unset, self-hosted models on loopback, RFC1918,
+// unique-local and shared (CGNAT) addresses work without configuration.
+// Link-local, instance-metadata, multicast and reserved addresses stay refused
+// in both modes.
+const LLMPublicOnlyEnv = "ARTEX_LLM_PUBLIC_ONLY"
+
+// llmPublicOnly reports whether LLMPublicOnlyEnv asks for the strict policy.
+func llmPublicOnly() bool {
+	v, err := strconv.ParseBool(strings.TrimSpace(os.Getenv(LLMPublicOnlyEnv)))
+	return err == nil && v
+}
 
 type modelURLRefusalError struct {
 	msg string
@@ -2610,6 +2625,9 @@ func (s *Server) lookupModelIPs(ctx context.Context, host string) ([]netip.Addr,
 type modelURLGuard struct {
 	s                *Server
 	privateEndpoints map[string]bool
+	// allowAllPrivate allows every loopback and private address (the default);
+	// false under LLMPublicOnlyEnv, where only privateEndpoints are.
+	allowAllPrivate  bool
 	mu               sync.Mutex
 	allowedDialAddrs map[string]bool
 }
@@ -2618,6 +2636,7 @@ func newModelURLGuard(s *Server) *modelURLGuard {
 	return &modelURLGuard{
 		s:                s,
 		privateEndpoints: parsePrivateModelEndpoints(os.Getenv(LLMPrivateEndpointsEnv)),
+		allowAllPrivate:  !llmPublicOnly(),
 	}
 }
 
@@ -2651,7 +2670,7 @@ func (g *modelURLGuard) blockDial(_, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return &modelURLRefusalError{msg: "target address is not allowed"}
 	}
-	allowPrivate := g.isAllowedDialAddr(addr, port)
+	allowPrivate := g.allowAllPrivate || g.isAllowedDialAddr(addr, port)
 	if g.s.isBlockedModelAddr(addr, allowPrivate) {
 		return &modelURLRefusalError{msg: "target address is not allowed"}
 	}
@@ -2659,9 +2678,10 @@ func (g *modelURLGuard) blockDial(_, address string, _ syscall.RawConn) error {
 }
 
 // validateURL validates a base_url candidate, proxy URL, or redirect target for
-// POST /api/llm/models. Only http and https URLs are permitted; hosts must
-// resolve strictly to public addresses unless their exact host:port is listed
-// in ARTEX_LLM_PRIVATE_ENDPOINTS. Errors never include resolved IP addresses.
+// POST /api/llm/models. Only http and https URLs are permitted. Hosts may
+// resolve to public, loopback or private addresses; under ARTEX_LLM_PUBLIC_ONLY
+// only public ones, unless their exact host:port is listed in
+// ARTEX_LLM_PRIVATE_ENDPOINTS. Errors never include resolved IP addresses.
 func (g *modelURLGuard) validateURL(ctx context.Context, rawURL, role string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil {
@@ -2683,7 +2703,7 @@ func (g *modelURLGuard) validateURL(ctx context.Context, rawURL, role string) (*
 		return nil, &modelURLRefusalError{msg: fmt.Sprintf("invalid %s URL host", role)}
 	}
 	hostPort := net.JoinHostPort(normHost, strconv.Itoa(port))
-	allowPrivate := g.privateEndpoints[hostPort]
+	allowPrivate := g.allowAllPrivate || g.privateEndpoints[hostPort]
 
 	if kind == intercept.TargetIP {
 		addr, err := netip.ParseAddr(normHost)
@@ -2720,8 +2740,9 @@ func (g *modelURLGuard) validateURL(ctx context.Context, rawURL, role string) (*
 
 // hostRefusal is the error for a base_url or proxy host typed as an IP
 // literal or localhost. When the address is refused only because it is
-// private (loopback, RFC1918, unique-local or shared) and an exact host:port
-// entry in ARTEX_LLM_PRIVATE_ENDPOINTS would allow it, the message says so,
+// private (loopback, RFC1918, unique-local or shared) under
+// ARTEX_LLM_PUBLIC_ONLY and an exact host:port entry in
+// ARTEX_LLM_PRIVATE_ENDPOINTS would allow it, the message says so,
 // so a self-hosted model on the LAN can be enabled without reading the source.
 // It never repeats the address. Names that resolve to private addresses keep
 // the plain message so the check does not reveal DNS answers, and addresses

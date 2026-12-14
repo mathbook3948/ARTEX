@@ -57,6 +57,7 @@ func TestLLMModelsJudgesNAT64And6to4ByEmbeddedIPv4(t *testing.T) {
 
 // The dial-time guard applies the same rule to the address it is handed.
 func TestLLMModelsDialGuardJudgesEmbeddedIPv4(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	g := newModelURLGuard(&Server{})
 	for a, wantRefused := range map[string]bool{
@@ -80,6 +81,7 @@ func TestLLMModelsDialGuardJudgesEmbeddedIPv4(t *testing.T) {
 // or a resolved NAT64 or 6to4 address passes when its IPv4 host is public and
 // is refused when it is not.
 func TestLLMModelsURLGuardJudgesEmbeddedIPv4(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	answers := map[string][]netip.Addr{
 		"dns64.example":    {netip.MustParseAddr("64:ff9b::5db8:d822")},

@@ -13,6 +13,7 @@ import (
 // addresses keep the plain refusal, and addresses the allow-list can never
 // open keep it too.
 func TestLLMModelsPrivateEndpointHint(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	s := &Server{}
 
