@@ -78,6 +78,7 @@ func newTestTLSServer(t *testing.T, dnsNames []string, h http.Handler) (*httptes
 }
 
 func TestLLMModelsRefusesLoopbackBeforeRequest(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +123,7 @@ func TestLLMModelsRefusesLoopbackBeforeRequest(t *testing.T) {
 }
 
 func TestLLMModelsDefaultOllamaAllowedWithoutSeam(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 
 	// 1. Caller-supplied DefaultOllamaBaseURL ("http://127.0.0.1:11434/v1") must
@@ -191,6 +193,7 @@ func TestLLMModelsDefaultOllamaAllowedWithoutSeam(t *testing.T) {
 }
 
 func TestLLMModelsPrivateEndpointsAllowList(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	var allowedHits atomic.Int32
 	allowedSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		allowedHits.Add(1)
@@ -322,6 +325,7 @@ func TestLLMModelsPrivateEndpointsAllowList(t *testing.T) {
 }
 
 func TestLLMModelsRefusesMetadataAndRestrictedAddresses(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	s := &Server{}
 	for _, tc := range []struct {
@@ -423,6 +427,7 @@ func TestLLMModelsRefusesDisallowedSchemes(t *testing.T) {
 }
 
 func TestLLMModelsRefusesRestrictedProxyAndTargetThroughProxy(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	var proxyHits atomic.Int32
 	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -546,6 +551,7 @@ func TestLLMModelsRefusesRestrictedProxyAndTargetThroughProxy(t *testing.T) {
 }
 
 func TestLLMModelsRefusesRedirectToLoopbackAndRestrictedHost(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	var targetHits atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -823,6 +829,7 @@ func TestLLMModelsRedirectSchemePolicyAndCap(t *testing.T) {
 }
 
 func TestLLMModelsChecksEveryCandidateURL(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	var flip atomic.Bool
 	var seenPaths []string

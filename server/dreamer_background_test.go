@@ -54,6 +54,7 @@ func TestDreamerWorkerStartupContext(t *testing.T) {
 }
 
 func TestDreamerGuardedProviderRequest(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	s, task, profile := dreamerFixture(t)
 	id := mustTaskID(t, task.ID)
 	var calls atomic.Int32
