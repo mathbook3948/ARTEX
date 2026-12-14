@@ -6,7 +6,7 @@ to English. Keep keys, `{name}` placeholders, HTML formatting tags, Go template
 actions and literal command/API examples intact when adding translations.
 
 The registered locales are English (`en`), Turkish (`tr`), French (`fr`), Brazilian
-Portuguese (`pt-BR`), Simplified Chinese (`zh-CN`) and Vietnamese (`vi`). The Preferences language control renders
+Portuguese (`pt-BR`), Simplified Chinese (`zh-CN`), Vietnamese (`vi`) and Korean (`ko`). The Preferences language control renders
 `LOCALES` directly. A saved
 `artex.locale` browser preference takes priority over browser language detection;
 otherwise an exact language tag, then its base language, is matched. Chinese
@@ -32,3 +32,8 @@ protocol identifiers and tool output are not rewritten.
 The Vietnamese dictionary was translated from the English source keys by a
 native Vietnamese speaker, with terminology normalized to the terms Vietnamese
 security practitioners use. It has the same interface-only scope.
+
+The Korean dictionary was translated from the English source keys with a fixed
+glossary of security terms (e.g. scope → 범위, egress → 아웃바운드, interception →
+가로채기), noun-form labels and `~합니다` sentences, then reviewed for natural
+Korean phrasing. It has the same interface-only scope.
