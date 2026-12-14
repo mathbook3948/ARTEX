@@ -513,7 +513,13 @@ cannot write to them; on Docker Desktop it cannot: Windows/WSL forces the bind m
 
 Layer `docker-compose.desktop.yml` over the base file to swap those three host bind mounts for
 Docker-managed named volumes, which live inside the VM's own filesystem where the server's
-permission hardening takes effect, so isolation stays **enabled** (no `-dev-insecure-no-isolation`):
+permission hardening takes effect, so isolation stays **enabled** (no `-dev-insecure-no-isolation`).
+The overlay also mounts the `data` volume into `artex-runner` in place of its `./data/tasks` and
+`./data/egress-audit` binds, and the runner gives each worker, MCP container and egress proxy its
+task directory as a subpath of that volume, so the panel and the sandbox read and write the same
+workspaces. Volume subpaths need Docker 26 or later (Engine API 1.45); on an older engine the runner
+refuses to start a task rather than mount the whole volume. With `docker-compose.ghcr.yml`, use an
+`artex-runner` image from a release that includes this change.
 
 If you are migrating an **existing bind-mount deployment** whose Postgres database already holds
 encrypted secrets, seed the named `keys` and `data` volumes **before the first `up`** (or set

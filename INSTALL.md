@@ -7,7 +7,7 @@ add it later in the UI.
 | Path | Needs | Use it when |
 | --- | --- | --- |
 | One-click script | Docker with Compose v2, or Go 1.26 and Node 22 | You want the script to choose Docker or a local build |
-| Docker Compose | Docker Engine 24+ or Docker Desktop, Compose v2, buildx | You want to see and control every step |
+| Docker Compose | Docker Engine 24+ or Docker Desktop (Docker 26+ with the Desktop overlay), Compose v2, buildx | You want to see and control every step |
 | Prebuilt binary or source build | Go 1.26, Node 22, an existing PostgreSQL | You cannot run Docker or want a single binary |
 
 ## Requirements
