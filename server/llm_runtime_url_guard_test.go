@@ -76,6 +76,7 @@ func saveProfileRequest(s *Server, profile map[string]any) *httptest.ResponseRec
 // one stored by an earlier release is never contacted at run time: neither the
 // per-profile provider nor the global one sends it a request or the stored key.
 func TestLLMRuntimeRefusesGuardedBaseURL(t *testing.T) {
+	t.Setenv(LLMPublicOnlyEnv, "1") // the strict policy under test
 	t.Setenv(LLMPrivateEndpointsEnv, "")
 	m, s := runtimeGuardServer(t)
 	fake, hits := fakeModelServer(t)
