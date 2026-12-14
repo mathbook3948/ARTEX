@@ -2687,8 +2687,11 @@ func (g *modelURLGuard) validateURL(ctx context.Context, rawURL, role string) (*
 
 	if kind == intercept.TargetIP {
 		addr, err := netip.ParseAddr(normHost)
-		if err != nil || g.s.isBlockedModelAddr(addr, allowPrivate) {
+		if err != nil {
 			return nil, &modelURLRefusalError{msg: fmt.Sprintf("%s URL host is not allowed", role)}
+		}
+		if g.s.isBlockedModelAddr(addr, allowPrivate) {
+			return nil, g.hostRefusal(role, allowPrivate, addr)
 		}
 		if allowPrivate {
 			g.allowDialAddr(addr, port)
@@ -2696,7 +2699,7 @@ func (g *modelURLGuard) validateURL(ctx context.Context, rawURL, role string) (*
 		return u, nil
 	}
 	if !allowPrivate && !(g.s != nil && g.s.allowLoopbackModels) && (normHost == "localhost" || strings.HasSuffix(normHost, ".localhost")) {
-		return nil, &modelURLRefusalError{msg: fmt.Sprintf("%s URL host is not allowed", role)}
+		return nil, g.hostRefusal(role, allowPrivate, netip.IPv6Loopback())
 	}
 	addrs, err := g.s.lookupModelIPs(ctx, normHost)
 	if err != nil || len(addrs) == 0 {
@@ -2713,6 +2716,23 @@ func (g *modelURLGuard) validateURL(ctx context.Context, rawURL, role string) (*
 		}
 	}
 	return u, nil
+}
+
+// hostRefusal is the error for a base_url or proxy host typed as an IP
+// literal or localhost. When the address is refused only because it is
+// private (loopback, RFC1918, unique-local or shared) and an exact host:port
+// entry in ARTEX_LLM_PRIVATE_ENDPOINTS would allow it, the message says so,
+// so a self-hosted model on the LAN can be enabled without reading the source.
+// It never repeats the address. Names that resolve to private addresses keep
+// the plain message so the check does not reveal DNS answers, and addresses
+// the allow-list can never open (link-local, metadata, reserved) do too.
+func (g *modelURLGuard) hostRefusal(role string, allowPrivate bool, addr netip.Addr) error {
+	if allowPrivate || g.s.isBlockedModelAddr(addr, true) {
+		return &modelURLRefusalError{msg: fmt.Sprintf("%s URL host is not allowed", role)}
+	}
+	return &modelURLRefusalError{msg: fmt.Sprintf(
+		"%s URL host is not allowed: private addresses need their exact host:port in %s (comma-separated) and an ARTEX restart",
+		role, LLMPrivateEndpointsEnv)}
 }
 
 // allowDefaultOllama lets the guard dial the exact host:port of the built-in
