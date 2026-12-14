@@ -510,8 +510,9 @@ func configFromProfile(p *db.LLMProfile) (agent.Config, bool) {
 	cfg.UserAgent = p.UserAgent
 	cfg.CustomHeaders = p.CustomHeaders
 	cfg.Options = p.Options
-	// Ollama profiles run keyless (local server); the other formats need a key.
-	if cfg.APIKey == "" && cfg.NeedsAPIKey() {
+	// Ollama and self-hosted OpenAI-compatible profiles run keyless; the
+	// other formats need a key.
+	if cfg.APIKey == "" && !cfg.KeyOptional() {
 		return cfg, false
 	}
 	return cfg, true
@@ -695,7 +696,7 @@ func (s *Server) loadProfileConfig(id int64) (agent.Config, bool) {
 	cfg.CustomHeaders = p.CustomHeaders
 	cfg.Options = p.Options
 	s.applyProfileRetry(&cfg, p)
-	if cfg.APIKey == "" && cfg.NeedsAPIKey() {
+	if cfg.APIKey == "" && !cfg.KeyOptional() {
 		return cfg, false
 	}
 	return cfg, true
@@ -1672,8 +1673,9 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.cfgMu.Unlock()
-	// Keyless formats (Ollama) need no key; the others keep/require one.
-	if cfg.APIKey == "" && cfg.NeedsAPIKey() {
+	// Keyless profiles (Ollama, self-hosted OpenAI-compatible) need no key;
+	// the others keep/require one.
+	if cfg.APIKey == "" && !cfg.KeyOptional() {
 		writeErr(w, 400, "api_key required")
 		return
 	}
@@ -1873,7 +1875,7 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		if cfg.APIKey == "" {
+		if cfg.APIKey == "" && (withheld || !cfg.KeyOptional()) {
 			msg := "no API key provided"
 			if withheld {
 				msg = "no API key provided: the saved key is only sent through its saved endpoint and proxy; enter the key to test a different base URL, provider, or proxy"

@@ -185,9 +185,52 @@ func normalizeOllamaBaseURL(raw string) string {
 	return b
 }
 
-// NeedsAPIKey reports whether this provider format requires an API key to be
-// usable. Ollama (local server) is keyless; every cloud format needs one.
+// NeedsAPIKey reports whether this provider format carries an API key: every
+// format except Ollama (local server). Whether the key may be left empty is
+// KeyOptional.
 func (c Config) NeedsAPIKey() bool { return c.Format != FormatOllama }
+
+// KeyOptional reports whether this profile is usable without an API key.
+func (c Config) KeyOptional() bool { return KeyOptional(string(c.Format), c.BaseURL) }
+
+// publicOpenAIHost is the endpoint the OpenAI formats resolve to when no base
+// URL is set. It always requires a key.
+const publicOpenAIHost = "api.openai.com"
+
+// KeyOptional reports whether a profile of this format and base URL may run
+// without an API key: Ollama, and the OpenAI formats pointed at a self-hosted
+// endpoint (any base URL other than OpenAI's public API), such as vLLM,
+// llama.cpp or LM Studio started without an API key. A key set on such a
+// profile is still sent.
+func KeyOptional(format, baseURL string) bool {
+	switch llm.Format(strings.TrimSpace(format)) {
+	case FormatOllama:
+		return true
+	case llm.FormatOpenAI, llm.FormatOpenAIResponses:
+		return customOpenAIBaseURL(baseURL)
+	}
+	return false
+}
+
+// customOpenAIBaseURL reports whether baseURL names an endpoint other than
+// OpenAI's public API. Empty is not custom: it falls back to the public API.
+func customOpenAIBaseURL(baseURL string) bool {
+	b := strings.TrimSpace(baseURL)
+	if b == "" {
+		return false
+	}
+	u, err := url.Parse(b)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	return !strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), publicOpenAIHost)
+}
+
+// keylessPlaceholderKey is the Bearer token sent to a self-hosted
+// OpenAI-compatible endpoint when the profile has no key. A server started
+// without a key ignores it; a concrete value keeps the SDK from falling back to
+// OPENAI_API_KEY, which would ship a real cloud key to that endpoint.
+const keylessPlaceholderKey = "no-key"
 
 // CompactionWindow returns the model context window in TOKENS for compaction
 // thresholds, resolved from the user-configured size (ContextWindowK). 0/unset →
@@ -307,8 +350,8 @@ func FromEnv() (Config, bool) {
 			c.Model = "claude-opus-4-8"
 		}
 	}
-	// Ollama runs without a key: only the cloud formats gate on one.
-	if c.APIKey == "" && c.NeedsAPIKey() {
+	// Ollama and self-hosted OpenAI-compatible endpoints run without a key.
+	if c.APIKey == "" && !c.KeyOptional() {
 		return Config{}, false
 	}
 	return c, true
@@ -452,6 +495,10 @@ func (c Config) NewProvider() (llm.Provider, error) {
 		if strings.TrimSpace(apiKey) == "" {
 			apiKey = ollamaPlaceholderKey
 		}
+	}
+	if (wireFormat == llm.FormatOpenAI || wireFormat == llm.FormatOpenAIResponses) &&
+		strings.TrimSpace(apiKey) == "" && customOpenAIBaseURL(baseURL) {
+		apiKey = keylessPlaceholderKey
 	}
 	if wireFormat == FormatBedrockGateway {
 		headers, err := validateBedrockGateway(baseURL, apiKey, c.Model, c.CustomHeaders)

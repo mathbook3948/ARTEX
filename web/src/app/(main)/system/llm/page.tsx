@@ -100,11 +100,11 @@ function cooldownText(secs: number) {
 }
 
 // The "healthy or not" badge a profile shows on its card. A profile without a Key cannot send any request at all — say that before the breaker;
-// the exception is Ollama, a keyless local server that IS callable without a key. The other states come from the pool's breaker
+// the exceptions are Ollama and self-hosted OpenAI-compatible endpoints, which ARE callable without a key. The other states come from the pool's breaker
 // records (with polling off no new records appear, so "healthy" = no known failure).
 type Health = { label: string; cls: string; hint?: string };
 function healthOf(p: LLMProfile, m?: LLMPoolMember): Health {
-  if (!p.api_key_hint && p.format !== "ollama") {
+  if (!p.api_key_hint && p.format !== "ollama" && !openAICompatiblePresetSelected(p.format, p.base_url)) {
     return {
       label: t("No Key configured"),
       cls: "border-muted-foreground/40 text-muted-foreground",
@@ -602,6 +602,8 @@ function ProfileSheet({
     keyPlaceholder = t("Set ({hint}); leave empty to keep it", { hint: keyHint });
   }
   if (compatPreset) {
+    keyLabel = t("API Key (optional for a self-hosted endpoint)");
+    if (!keyHint) keyPlaceholder = t("optional — leave empty if the server runs without a key");
     // Shape only — no vendor host is prefilled, and an empty field still saves
     // as an empty base URL.
     basePlaceholder = OPENAI_COMPATIBLE_BASE_PLACEHOLDER;
