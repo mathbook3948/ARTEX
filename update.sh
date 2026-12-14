@@ -184,6 +184,68 @@ persist_docker_sock(){
   ok "Docker API socket: $DOCKER_SOCK_RESOLVED"
 }
 
+# The Desktop overlay (docker-compose.desktop.yml) swaps the ./data, ./keys and
+# ./skills bind mounts for named volumes. The engine needs it whenever it reaches
+# the checkout through a VM file share that cannot enforce the ownership and
+# modes the isolation self-test checks: every engine on macOS, Docker Desktop on
+# any OS, and Docker Engine in WSL2 with the checkout on a Windows drive (9p).
+# Without it the artex container crash-loops with "self-test failed".
+# COMPOSE_FILE in .env keeps every later plain `docker compose` command on it.
+DESKTOP_COMPOSE_FILE="docker-compose.yml:docker-compose.desktop.yml"
+DESKTOP_OVERLAY=0
+needs_desktop_overlay(){
+  [ "$DOCKER_HOST_OS" = Darwin ] && return 0
+  [ "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" = "Docker Desktop" ] && return 0
+  case "$(findmnt -no FSTYPE -T . 2>/dev/null)" in
+    9p|v9fs|drvfs) return 0 ;;
+  esac
+  return 1
+}
+
+# use_desktop_overlay records the overlay in .env on a host that needs it. A
+# COMPOSE_FILE the user already set is kept as it is.
+use_desktop_overlay(){
+  local current
+  DESKTOP_OVERLAY=0
+  [ -f .env ] || return 0
+  current="$(sed -n 's/^COMPOSE_FILE=//p' .env | tail -n 1)"
+  if [ -n "$current" ]; then
+    case "$current" in
+      *docker-compose.desktop.yml*) DESKTOP_OVERLAY=1; return 0 ;;
+    esac
+    if needs_desktop_overlay; then
+      warn "this Docker host needs docker-compose.desktop.yml, but .env sets COMPOSE_FILE=$current; add the overlay to it or the artex container will fail the isolation self-test"
+    fi
+    return 0
+  fi
+  needs_desktop_overlay || return 0
+  set_env COMPOSE_PATH_SEPARATOR ":"
+  set_env COMPOSE_FILE "$DESKTOP_COMPOSE_FILE"
+  DESKTOP_OVERLAY=1
+  ok "Docker Desktop overlay enabled: COMPOSE_FILE=$DESKTOP_COMPOSE_FILE in .env"
+}
+
+# seed_desktop_volumes copies an earlier bind-mount deployment's ./keys and
+# ./data into the named volumes before their first use. Starting on an empty
+# keys volume against a database that already holds sealed secrets fails.
+seed_desktop_volumes(){
+  local project vol seed=()
+  [ "$DESKTOP_OVERLAY" = 1 ] || return 0
+  project="$("${COMPOSE_CMD[@]}" config 2>/dev/null | sed -n 's/^name: //p' | head -n 1)"
+  [ -n "$project" ] || die "could not read the compose project name from '${COMPOSE_CMD[*]} config'"
+  for vol in keys data; do
+    [ -n "$(ls -A "./$vol" 2>/dev/null)" ] || continue
+    docker volume inspect "${project}_${vol}" >/dev/null 2>&1 && continue
+    seed+=("$vol")
+  done
+  [ "${#seed[@]}" -gt 0 ] || return 0
+  "${COMPOSE_CMD[@]}" create artex
+  for vol in "${seed[@]}"; do
+    "${COMPOSE_CMD[@]}" cp "./$vol/." "artex:/app/$vol"
+    ok "copied ./$vol into the $vol volume"
+  done
+}
+
 # ensure_docker_engine refuses a container engine the sandbox cannot use, before
 # the images are rebuilt, and resolves the socket the runner will mount.
 ensure_docker_engine(){
@@ -227,6 +289,7 @@ update_docker(){
   normalize_env
   ensure_runner_token
   persist_docker_sock
+  use_desktop_overlay
   # Touch only artex and artex-runner: postgres is pinned to 16-alpine and does not
   # need upgrading along (pulling it wastes bandwidth, and a major version bump
   # risks compatibility). The worker and proxy images are built locally because the
@@ -234,6 +297,7 @@ update_docker(){
   info "Building the panel and the sandbox images from this checkout…"
   "${COMPOSE_CMD[@]}" build artex artex-runner
   "${COMPOSE_CMD[@]}" --profile build-only build artex-worker artex-egress-proxy
+  seed_desktop_volumes
   info "Recreating artex and artex-runner (schema migrates automatically on restart)…"
   "${COMPOSE_CMD[@]}" up -d artex artex-runner
   ok "Update complete → http://localhost:8787"

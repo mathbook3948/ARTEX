@@ -35,7 +35,9 @@ cd ARTEX
 ```
 
 Choose **1) all-Docker**. The script creates `.env`, starts the stack and prints the URL. It can
-also install Docker on supported Linux distributions.
+also install Docker on supported Linux distributions. On macOS (any engine), on Docker Desktop and
+with the checkout on a Windows drive under WSL2, it also turns on the
+[Desktop overlay](#docker-desktop-on-windows-and-macos) by writing `COMPOSE_FILE` to `.env`.
 
 Open <http://localhost:8787>. On the first visit, `/setup` asks for the one-time setup token printed
 at startup:
@@ -87,9 +89,21 @@ docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose -f docker-compose.yml -f docker-compose.desktop.yml up -d
 ```
 
-Use the same `-f` pair for later commands (`logs`, `up -d artex`, `down`). Docker Engine inside WSL2
-with the repository under `/mnt/c` has the same problem: use the overlay or move the checkout to the
-WSL2 native filesystem. See the README section
+Use the same `-f` pair for later commands (`logs`, `up -d artex`, `down`), or put the pair in `.env`
+once so plain `docker compose` commands pick it up:
+
+```bash
+COMPOSE_PATH_SEPARATOR=:
+COMPOSE_FILE=docker-compose.yml:docker-compose.desktop.yml
+```
+
+`./install.sh` and `./update.sh` write these two lines themselves on macOS (Docker Desktop,
+OrbStack, Colima and other engines all share the Mac filesystem through a VM), on Docker Desktop for
+Linux and Windows, and when the checkout sits on a 9p share such as `/mnt/c` in WSL2. A
+`COMPOSE_FILE` you already set is left as it is. When a `./keys` or `./data` directory from an
+earlier bind-mount install exists, the scripts copy it into the new named volumes before the first
+start. Under WSL2 you can also move the checkout to the native Linux filesystem, where the default
+file works without the overlay. See the README section
 [Docker Desktop on Windows and macOS](README.md#docker-desktop-on-windows-and-macos) for the
 migration of an existing `keys` and `data` directory.
 
