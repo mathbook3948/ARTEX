@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { usePathname } from "next/navigation";
 
@@ -36,6 +36,11 @@ const UPDATE_DISMISSED_KEY = "artex-update-dismissed";
 
 export function MainContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (pathname) scrollRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
   // Only set when the backend has the opt-in update check on (ARTEX_UPDATE_CHECK) and found a newer release.
   const [latest, setLatest] = useState("");
   // Set when the server started with agent isolation degraded (server/isolation.go): the self-test failure.
@@ -91,7 +96,9 @@ export function MainContent({ children }: { children: ReactNode }) {
         {isolationBanner}
         <TargetGatePostureBanner />
         {updateBanner}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">{children}</div>
+        <div ref={scrollRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
+          {children}
+        </div>
       </>
     );
   }
@@ -102,6 +109,7 @@ export function MainContent({ children }: { children: ReactNode }) {
       <TargetGatePostureBanner />
       {updateBanner}
       <div
+        ref={scrollRef}
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden",
           "[html[data-content-layout=centered]_&>*]:mx-auto [html[data-content-layout=centered]_&>*]:w-full [html[data-content-layout=centered]_&>*]:max-w-screen-2xl",
