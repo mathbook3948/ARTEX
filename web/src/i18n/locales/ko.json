@@ -2946,7 +2946,7 @@
   "Details: {topic}": "{topic} 자세히",
   "Record agents' HTTP traffic through the recording proxy.": "에이전트의 HTTP 트래픽을 기록 프록시로 저장합니다.",
   "Delete recorded traffic after a set number of days.": "기록된 트래픽을 정한 일수가 지나면 삭제합니다.",
-  "Link matching traffic when the report agent writes up a finding.": "보고서 에이전트가 발견 사항을 정리할 때 맞는 트래픽을 연결합니다.",
+  "Link matching traffic when the report agent writes up a finding. Uses more tokens.": "보고서 에이전트가 발견 사항을 정리할 때 맞는 트래픽을 연결합니다. 토큰을 더 씁니다.",
   "Route all agents' target traffic through one proxy.": "모든 에이전트의 대상 트래픽을 이 프록시로 내보냅니다.",
   "Add each task's operation constraints to agent prompts.": "작업마다 정한 동작 제약을 에이전트 프롬프트에 넣습니다.",
   "Mechanisms still being validated. Off by default.": "아직 검증 중인 기능입니다. 기본값은 꺼짐입니다.",
@@ -2955,6 +2955,6 @@
   "Worker agents running at once per task.": "작업 하나에서 동시에 실행할 워커 에이전트 수입니다.",
   "Applies right away and is kept only in this browser.": "바로 적용되며 이 브라우저에만 저장됩니다.",
   "Pace the requests ARTEX sends to targets.": "ARTEX가 대상에 보내는 요청 속도를 조절합니다.",
-  "The verification URL your SRC program requires for SSRF checks.": "SRC 프로그램이 SSRF 검증에 요구하는 URL입니다.",
+  "The SSRF verification URL your SRC program requires. Do not include credentials.": "SRC 프로그램이 요구하는 SSRF 검증 URL입니다. 자격 증명은 넣지 마세요.",
   "Works only with an official DeepSeek LLM config on the anthropic protocol.": "anthropic 프로토콜을 쓰는 DeepSeek 공식 LLM 설정에서만 동작합니다."
 }

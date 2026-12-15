@@ -2946,7 +2946,7 @@
   "Details: {topic}": "{topic}详情",
   "Record agents' HTTP traffic through the recording proxy.": "通过录制代理记录智能体的 HTTP 流量。",
   "Delete recorded traffic after a set number of days.": "超过设定天数的已记录流量将被删除。",
-  "Link matching traffic when the report agent writes up a finding.": "报告智能体整理发现时自动关联匹配的流量。",
+  "Link matching traffic when the report agent writes up a finding. Uses more tokens.": "报告智能体整理发现时自动关联匹配的流量。会消耗更多 token。",
   "Route all agents' target traffic through one proxy.": "所有智能体的目标流量经由此代理出站。",
   "Add each task's operation constraints to agent prompts.": "将每个任务的操作约束注入智能体提示词。",
   "Mechanisms still being validated. Off by default.": "仍在验证中的机制，默认关闭。",
@@ -2955,6 +2955,6 @@
   "Worker agents running at once per task.": "每个任务同时运行的 Work Agent 数量。",
   "Applies right away and is kept only in this browser.": "立即生效，仅保存在当前浏览器。",
   "Pace the requests ARTEX sends to targets.": "控制 ARTEX 向目标发送请求的节奏。",
-  "The verification URL your SRC program requires for SSRF checks.": "SRC 项目要求的 SSRF 验证 URL。",
+  "The SSRF verification URL your SRC program requires. Do not include credentials.": "SRC 项目要求的 SSRF 验证 URL。请勿包含凭据。",
   "Works only with an official DeepSeek LLM config on the anthropic protocol.": "仅适用于使用 anthropic 协议的 DeepSeek 官方 LLM 配置。"
 }

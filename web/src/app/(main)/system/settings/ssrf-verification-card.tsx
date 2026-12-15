@@ -52,7 +52,9 @@ export function SSRFVerificationCard() {
     <Card className="mb-4 break-inside-avoid md:mb-6" data-testid="ssrf-verification-settings">
       <CardHeader>
         <CardTitle>{t("SSRF verification")}</CardTitle>
-        <CardDescription>{t("The verification URL your SRC program requires for SSRF checks.")}</CardDescription>
+        <CardDescription>
+          {t("The SSRF verification URL your SRC program requires. Do not include credentials.")}
+        </CardDescription>
         <CardAction>
           <HelpPopover
             label={t("SSRF verification")}

@@ -2946,7 +2946,7 @@
   "Details: {topic}": "Detalhes: {topic}",
   "Record agents' HTTP traffic through the recording proxy.": "Grava o tráfego HTTP dos agentes pelo proxy de gravação.",
   "Delete recorded traffic after a set number of days.": "Exclui o tráfego gravado após um número definido de dias.",
-  "Link matching traffic when the report agent writes up a finding.": "Vincula o tráfego correspondente quando o agente de relatório redige um achado.",
+  "Link matching traffic when the report agent writes up a finding. Uses more tokens.": "Vincula o tráfego correspondente quando o agente de relatório redige um achado. Consome mais tokens.",
   "Route all agents' target traffic through one proxy.": "Envia o tráfego de alvo de todos os agentes por um único proxy.",
   "Add each task's operation constraints to agent prompts.": "Adiciona as restrições de operação de cada tarefa aos prompts dos agentes.",
   "Mechanisms still being validated. Off by default.": "Mecanismos ainda em validação. Desativados por padrão.",
@@ -2955,6 +2955,6 @@
   "Worker agents running at once per task.": "Agentes worker executados ao mesmo tempo por tarefa.",
   "Applies right away and is kept only in this browser.": "Aplica-se na hora e fica salvo apenas neste navegador.",
   "Pace the requests ARTEX sends to targets.": "Controla o ritmo das requisições que o ARTEX envia aos alvos.",
-  "The verification URL your SRC program requires for SSRF checks.": "A URL de verificação de SSRF exigida pelo seu programa SRC.",
+  "The SSRF verification URL your SRC program requires. Do not include credentials.": "A URL de verificação de SSRF exigida pelo seu programa SRC. Não inclua credenciais.",
   "Works only with an official DeepSeek LLM config on the anthropic protocol.": "Funciona apenas com uma configuração de LLM oficial da DeepSeek no protocolo anthropic."
 }

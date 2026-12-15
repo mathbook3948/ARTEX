@@ -26,7 +26,7 @@ import { CHAT_SEND_MODE_OPTIONS, type ChatSendMode, setChatSendMode, useChatSend
 import type { Settings } from "@/lib/types";
 
 import { initialSystemSettingsPageState, systemSettingsPageReducer } from "./_state/system-settings-page.reducer";
-import { HelpPopover, rich } from "./help-popover";
+import { HelpPopover } from "./help-popover";
 import { NoiseProfileCard } from "./noise-profile-card";
 import { SSRFVerificationCard } from "./ssrf-verification-card";
 
@@ -466,7 +466,7 @@ export default function SystemSettingsPage() {
               {t("Automatic agent traffic binding")}
             </CardTitle>
             <CardDescription id="agent-traffic-binding-description">
-              {t("Link matching traffic when the report agent writes up a finding.")}
+              {t("Link matching traffic when the report agent writes up a finding. Uses more tokens.")}
             </CardDescription>
             <CardAction>
               <HelpPopover

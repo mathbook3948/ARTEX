@@ -2946,7 +2946,7 @@
   "Details: {topic}": "Chi tiết: {topic}",
   "Record agents' HTTP traffic through the recording proxy.": "Ghi lưu lượng HTTP của agent qua proxy ghi.",
   "Delete recorded traffic after a set number of days.": "Xóa lưu lượng đã ghi sau số ngày đã đặt.",
-  "Link matching traffic when the report agent writes up a finding.": "Liên kết lưu lượng khớp khi agent báo cáo viết về một phát hiện.",
+  "Link matching traffic when the report agent writes up a finding. Uses more tokens.": "Liên kết lưu lượng khớp khi agent báo cáo viết về một phát hiện. Tốn nhiều token hơn.",
   "Route all agents' target traffic through one proxy.": "Định tuyến lưu lượng mục tiêu của mọi agent qua một proxy.",
   "Add each task's operation constraints to agent prompts.": "Thêm ràng buộc thao tác của từng tác vụ vào prompt của agent.",
   "Mechanisms still being validated. Off by default.": "Cơ chế vẫn đang được kiểm chứng. Tắt theo mặc định.",
@@ -2955,6 +2955,6 @@
   "Worker agents running at once per task.": "Số worker agent chạy đồng thời cho mỗi tác vụ.",
   "Applies right away and is kept only in this browser.": "Áp dụng ngay và chỉ lưu trong trình duyệt này.",
   "Pace the requests ARTEX sends to targets.": "Điều chỉnh nhịp các yêu cầu ARTEX gửi tới mục tiêu.",
-  "The verification URL your SRC program requires for SSRF checks.": "URL xác minh SSRF mà chương trình SRC của bạn yêu cầu.",
+  "The SSRF verification URL your SRC program requires. Do not include credentials.": "URL xác minh SSRF mà chương trình SRC của bạn yêu cầu. Không đưa thông tin xác thực vào.",
   "Works only with an official DeepSeek LLM config on the anthropic protocol.": "Chỉ hoạt động với cấu hình LLM DeepSeek chính thức dùng giao thức anthropic."
 }

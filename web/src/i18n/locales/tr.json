@@ -2946,7 +2946,7 @@
   "Details: {topic}": "Ayrıntılar: {topic}",
   "Record agents' HTTP traffic through the recording proxy.": "Ajanların HTTP trafiğini kayıt proxy'si üzerinden kaydeder.",
   "Delete recorded traffic after a set number of days.": "Belirlenen gün sayısını aşan kayıtlı trafiği siler.",
-  "Link matching traffic when the report agent writes up a finding.": "Rapor ajanı bir bulguyu yazarken eşleşen trafiği bağlar.",
+  "Link matching traffic when the report agent writes up a finding. Uses more tokens.": "Rapor ajanı bir bulguyu yazarken eşleşen trafiği bağlar. Daha fazla token harcar.",
   "Route all agents' target traffic through one proxy.": "Tüm ajanların hedef trafiğini tek bir proxy üzerinden yönlendirir.",
   "Add each task's operation constraints to agent prompts.": "Her görevin işlem kısıtlarını ajan istemlerine ekler.",
   "Mechanisms still being validated. Off by default.": "Hâlâ doğrulanan mekanizmalar. Varsayılan olarak kapalı.",
@@ -2955,6 +2955,6 @@
   "Worker agents running at once per task.": "Her görevde paralel yürüyen çalışan ajan sayısı.",
   "Applies right away and is kept only in this browser.": "Hemen uygulanır ve yalnızca bu tarayıcıda saklanır.",
   "Pace the requests ARTEX sends to targets.": "ARTEX'in hedeflere gönderdiği isteklerin hızını ayarlar.",
-  "The verification URL your SRC program requires for SSRF checks.": "SRC programınızın SSRF kontrolleri için istediği doğrulama URL'si.",
+  "The SSRF verification URL your SRC program requires. Do not include credentials.": "SRC programınızın istediği SSRF doğrulama URL'si. Kimlik bilgisi eklemeyin.",
   "Works only with an official DeepSeek LLM config on the anthropic protocol.": "Yalnızca anthropic protokolünü kullanan resmî DeepSeek LLM yapılandırmasıyla çalışır."
 }
