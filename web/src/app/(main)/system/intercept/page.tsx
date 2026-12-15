@@ -350,12 +350,19 @@ function JudgeCard() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="closed">
-                        {t("Closed questions (code decides; prompt is the operator policy; failure asks)")}
-                      </SelectItem>
-                      <SelectItem value="freeform">{t("Free-form prompt (model decides)")}</SelectItem>
+                      <SelectItem value="closed">{t("Closed questions")}</SelectItem>
+                      <SelectItem value="freeform">{t("Free-form prompt")}</SelectItem>
                     </SelectContent>
                   </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {cfg.mode === "freeform"
+                      ? t(
+                          "The model reads the prompt and decides on its own whether to allow, escalate to a human or block. If it fails, the setting below applies.",
+                        )
+                      : t(
+                          "The model answers fixed questions and code makes the decision. The prompt is the operator policy, and any failure goes to human approval.",
+                        )}
+                  </p>
                 </Field>
                 <Field label={t("Model judge timeout (seconds)")}>
                   <Input
