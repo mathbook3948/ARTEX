@@ -205,7 +205,7 @@ export default function WorkspacePage() {
   const syncStatus = edit?.dirty ? t("Unsaved changes") : t("In sync");
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-1 flex-col gap-4">
       {/* Header: breadcrumb + actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1 text-sm">
@@ -240,10 +240,10 @@ export default function WorkspacePage() {
         </div>
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
+      <Card className="flex-fill py-0">
+        <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+          <Table containerClassName="min-h-0 flex-1 overflow-auto">
+            <TableHeader className="sticky top-0 z-10 bg-card">
               <TableRow>
                 <TableHead>{t("Name")}</TableHead>
                 <TableHead className="w-28 text-right">{t("Size")}</TableHead>

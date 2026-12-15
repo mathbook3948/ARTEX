@@ -173,6 +173,7 @@ interface FindingsTableProps {
   onDelete: (finding: Finding) => void;
   /** The select-all checkbox's accessibility label; the flat and grouped views word it differently. */
   selectAllLabel?: string;
+  containerClassName?: string;
 }
 
 // FindingsTable is the findings list's table body; the flat view and the grouped-by-task view share the same row rendering
@@ -196,6 +197,7 @@ export function FindingsTable({
   onDeepen,
   onDelete,
   selectAllLabel = t("Select all on this page"),
+  containerClassName,
 }: FindingsTableProps) {
   const selectableIds = items.map((finding) => finding.finding_id).filter((id): id is string => Boolean(id));
   const selectedCount = selectableIds.filter((id) => selectedIds.has(id)).length;
@@ -208,8 +210,8 @@ export function FindingsTable({
 
   return (
     /* Fixed column widths keep expanded content from stretching the table; narrow screens scroll horizontally inside the table only. */
-    <Table className="min-w-[68rem] table-fixed">
-      <TableHeader>
+    <Table containerClassName={containerClassName} className="min-w-[68rem] table-fixed">
+      <TableHeader className="sticky top-0 z-10 bg-card">
         <TableRow>
           <TableHead className="w-8">
             <Checkbox

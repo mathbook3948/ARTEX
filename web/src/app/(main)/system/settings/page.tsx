@@ -355,7 +355,7 @@ export default function SystemSettingsPage() {
           would stretch the row to the tallest card and leave blank space beside the others, while columns
           balance-fill by content height. Card spacing uses mb rather than gap — in a multi-column layout
           column-gap only covers the gaps between columns; row spacing must come from the children. */}
-      <div className="columns-1 gap-4 md:gap-6 lg:columns-2">
+      <div className="columns-1 gap-4 md:gap-6 lg:columns-2 2xl:columns-3">
         <Card className="mb-4 break-inside-avoid md:mb-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">

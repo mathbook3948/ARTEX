@@ -851,114 +851,110 @@ export default function TrafficPage() {
             ) : null}
           </div>
           {/* History table */}
-          <div className="flex h-[calc(100vh-15rem)] min-h-0 flex-col">
+          <div className="flex flex-fill flex-col">
             <Card className="flex min-h-0 flex-1 flex-col overflow-hidden py-0">
-              <div className="min-h-0 flex-1 overflow-auto">
-                <Table>
-                  <TableHeader className="sticky top-0 z-10 bg-card">
-                    <TableRow>
-                      <TableHead className="w-10">
+              <Table containerClassName="min-h-0 flex-1 overflow-auto">
+                <TableHeader className="sticky top-0 z-10 bg-card">
+                  <TableRow>
+                    <TableHead className="w-10">
+                      <Checkbox
+                        aria-label={t("Select this page's traffic")}
+                        checked={exchanges.length > 0 && exchanges.every((e) => selectedFlows.has(e.id))}
+                        onCheckedChange={(checked) =>
+                          dispatch({
+                            type: "flowsSelectionChanged",
+                            ids: exchanges.map((e) => e.id),
+                            checked: checked === true,
+                          })
+                        }
+                      />
+                    </TableHead>
+                    <SortableHead
+                      field="ts"
+                      label={t("Time")}
+                      activeField={sort.field}
+                      direction={sort.direction}
+                      onSort={toggleSort}
+                      className="w-36"
+                    />
+                    <TableHead className="w-44">host</TableHead>
+                    <TableHead className="w-20">{t("Method")}</TableHead>
+                    <TableHead>URL</TableHead>
+                    <SortableHead
+                      field="status"
+                      label={t("Status")}
+                      activeField={sort.field}
+                      direction={sort.direction}
+                      onSort={toggleSort}
+                      className="w-20"
+                    />
+                    <TableHead className="w-36">content-type</TableHead>
+                    <SortableHead
+                      field="resp_len"
+                      label={t("Response size")}
+                      activeField={sort.field}
+                      direction={sort.direction}
+                      onSort={toggleSort}
+                      align="right"
+                      className="w-24 text-right"
+                    />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {exchanges.map((e) => (
+                    <TableRow
+                      key={e.id}
+                      className={cn("cursor-pointer", selected?.id === e.id && "bg-accent hover:bg-accent")}
+                      onClick={() => selectExchange(e)}
+                    >
+                      <TableCell>
                         <Checkbox
-                          aria-label={t("Select this page's traffic")}
-                          checked={exchanges.length > 0 && exchanges.every((e) => selectedFlows.has(e.id))}
+                          aria-label={t("Select traffic {id}", { id: e.id })}
+                          checked={selectedFlows.has(e.id)}
+                          onClick={(event) => event.stopPropagation()}
                           onCheckedChange={(checked) =>
-                            dispatch({
-                              type: "flowsSelectionChanged",
-                              ids: exchanges.map((e) => e.id),
-                              checked: checked === true,
-                            })
+                            dispatch({ type: "flowsSelectionChanged", ids: [e.id], checked: checked === true })
                           }
                         />
-                      </TableHead>
-                      <SortableHead
-                        field="ts"
-                        label={t("Time")}
-                        activeField={sort.field}
-                        direction={sort.direction}
-                        onSort={toggleSort}
-                        className="w-36"
-                      />
-                      <TableHead className="w-44">host</TableHead>
-                      <TableHead className="w-20">{t("Method")}</TableHead>
-                      <TableHead>URL</TableHead>
-                      <SortableHead
-                        field="status"
-                        label={t("Status")}
-                        activeField={sort.field}
-                        direction={sort.direction}
-                        onSort={toggleSort}
-                        className="w-20"
-                      />
-                      <TableHead className="w-36">content-type</TableHead>
-                      <SortableHead
-                        field="resp_len"
-                        label={t("Response size")}
-                        activeField={sort.field}
-                        direction={sort.direction}
-                        onSort={toggleSort}
-                        align="right"
-                        className="w-24 text-right"
-                      />
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground tabular-nums">
+                        {formatShortDateTime(e.ts)}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">{e.host}</TableCell>
+                      <TableCell>
+                        <MethodBadge method={e.method} />
+                      </TableCell>
+                      <TableCell className="max-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="min-w-0 truncate font-mono text-xs">{e.url}</span>
+                          {e.rewritten ? (
+                            <Badge
+                              variant="outline"
+                              className="shrink-0 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-600 dark:text-amber-400"
+                            >
+                              {t("Rewritten")}
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className={cn("font-mono text-xs font-semibold tabular-nums", httpStatusTone(e.status))}>
+                          {e.status}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{e.content_type}</TableCell>
+                      <TableCell className="text-right text-xs tabular-nums">{formatBytes(e.resp_len)}</TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {exchanges.map((e) => (
-                      <TableRow
-                        key={e.id}
-                        className={cn("cursor-pointer", selected?.id === e.id && "bg-accent hover:bg-accent")}
-                        onClick={() => selectExchange(e)}
-                      >
-                        <TableCell>
-                          <Checkbox
-                            aria-label={t("Select traffic {id}", { id: e.id })}
-                            checked={selectedFlows.has(e.id)}
-                            onClick={(event) => event.stopPropagation()}
-                            onCheckedChange={(checked) =>
-                              dispatch({ type: "flowsSelectionChanged", ids: [e.id], checked: checked === true })
-                            }
-                          />
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground tabular-nums">
-                          {formatShortDateTime(e.ts)}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">{e.host}</TableCell>
-                        <TableCell>
-                          <MethodBadge method={e.method} />
-                        </TableCell>
-                        <TableCell className="max-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="min-w-0 truncate font-mono text-xs">{e.url}</span>
-                            {e.rewritten ? (
-                              <Badge
-                                variant="outline"
-                                className="shrink-0 border-amber-500/30 bg-amber-500/10 px-1.5 py-0 text-[10px] font-medium text-amber-600 dark:text-amber-400"
-                              >
-                                {t("Rewritten")}
-                              </Badge>
-                            ) : null}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={cn("font-mono text-xs font-semibold tabular-nums", httpStatusTone(e.status))}
-                          >
-                            {e.status}
-                          </span>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">{e.content_type}</TableCell>
-                        <TableCell className="text-right text-xs tabular-nums">{formatBytes(e.resp_len)}</TableCell>
-                      </TableRow>
-                    ))}
-                    {exchanges.length === 0 && (
-                      <TableRow>
-                        <TableCell colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
-                          {traffic === null ? t("Loading…") : t("No matching traffic.")}
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
+                  ))}
+                  {exchanges.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
+                        {traffic === null ? t("Loading…") : t("No matching traffic.")}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
             </Card>
           </div>
 

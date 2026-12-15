@@ -52,20 +52,24 @@ export function ReportTab({ taskId }: { taskId: string }) {
   let content: React.ReactNode;
   if (loading) {
     content = (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed py-16 text-muted-foreground text-sm">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-md border border-dashed py-16 text-muted-foreground text-sm">
         <FileTextIcon className="size-8 opacity-40" />
         {t("Loading…")}
       </div>
     );
   } else if (report) {
     content = (
-      <ScrollToEndArea contentKey={report} viewportClassName="max-h-[60vh] rounded-md border bg-muted/20 p-4">
+      <ScrollToEndArea
+        contentKey={report}
+        className="min-h-0 flex-1"
+        viewportClassName="rounded-md border bg-muted/20 p-4"
+      >
         <Markdown text={report} />
       </ScrollToEndArea>
     );
   } else {
     content = (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed py-16 text-muted-foreground text-sm">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-md border border-dashed py-16 text-muted-foreground text-sm">
         <FileTextIcon className="size-8 opacity-40" />
         {t("No report yet")}
       </div>
@@ -73,7 +77,7 @@ export function ReportTab({ taskId }: { taskId: string }) {
   }
 
   return (
-    <Card>
+    <Card className="flex-fill">
       <CardHeader className="flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2 text-sm">
           <FileTextIcon className="size-4" /> {t("Penetration test report (Markdown)")}
@@ -86,7 +90,7 @@ export function ReportTab({ taskId }: { taskId: string }) {
           )}
         </div>
       </CardHeader>
-      <CardContent>{content}</CardContent>
+      <CardContent className="flex min-h-0 flex-1 flex-col">{content}</CardContent>
     </Card>
   );
 }

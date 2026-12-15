@@ -195,76 +195,74 @@ export default function CommandsPage() {
       </div>
 
       {/* History table */}
-      <div className="flex h-[calc(100vh-13rem)] min-h-0 flex-col">
+      <div className="flex flex-fill flex-col">
         <Card className="flex min-h-0 flex-1 flex-col overflow-hidden py-0">
-          <div className="min-h-0 flex-1 overflow-auto">
-            <Table>
-              <TableHeader className="sticky top-0 z-10 bg-card">
+          <Table containerClassName="min-h-0 flex-1 overflow-auto">
+            <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableRow>
+                <TableHead className="w-[130px]">{t("Time")}</TableHead>
+                <TableHead className="w-[60px]">{t("Task")}</TableHead>
+                <TableHead className="w-[90px]">{t("Worker")}</TableHead>
+                <TableHead className="w-[110px]">{t("Tool")}</TableHead>
+                <TableHead>{t("Input")}</TableHead>
+                <TableHead className="w-[60px]">{t("Status")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {loading && commands.length === 0 ? (
                 <TableRow>
-                  <TableHead className="w-[130px]">{t("Time")}</TableHead>
-                  <TableHead className="w-[60px]">{t("Task")}</TableHead>
-                  <TableHead className="w-[90px]">{t("Worker")}</TableHead>
-                  <TableHead className="w-[110px]">{t("Tool")}</TableHead>
-                  <TableHead>{t("Input")}</TableHead>
-                  <TableHead className="w-[60px]">{t("Status")}</TableHead>
+                  <TableCell colSpan={6} className="py-12 text-center">
+                    <Loader2Icon className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading && commands.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-12 text-center">
-                      <Loader2Icon className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+              ) : commands.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
+                    {t("No tool execution records yet")}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                commands.map((cmd) => (
+                  <TableRow
+                    key={cmd.id}
+                    className={cn("cursor-pointer", selected?.id === cmd.id && "bg-accent hover:bg-accent")}
+                    onClick={() => selectCommand(cmd)}
+                  >
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
+                      {formatShortDateTime(cmd.created_at)}
+                    </TableCell>
+                    <TableCell className="text-xs font-mono text-muted-foreground">#{cmd.exploration_id}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-xs font-mono">
+                        {cmd.worker || "-"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="secondary" className="text-xs font-mono">
+                        {cmd.tool || "-"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="max-w-0">
+                      <code className="block truncate font-mono text-xs">
+                        {truncate(toolInput(cmd.command), CMD_MAX_LEN)}
+                      </code>
+                    </TableCell>
+                    <TableCell>
+                      {cmd.is_error ? (
+                        <Badge variant="destructive" className="text-xs">
+                          {t("Failed")}
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" className="text-xs text-emerald-600">
+                          {t("Success")}
+                        </Badge>
+                      )}
                     </TableCell>
                   </TableRow>
-                ) : commands.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
-                      {t("No tool execution records yet")}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  commands.map((cmd) => (
-                    <TableRow
-                      key={cmd.id}
-                      className={cn("cursor-pointer", selected?.id === cmd.id && "bg-accent hover:bg-accent")}
-                      onClick={() => selectCommand(cmd)}
-                    >
-                      <TableCell className="text-xs text-muted-foreground tabular-nums">
-                        {formatShortDateTime(cmd.created_at)}
-                      </TableCell>
-                      <TableCell className="text-xs font-mono text-muted-foreground">#{cmd.exploration_id}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="text-xs font-mono">
-                          {cmd.worker || "-"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="secondary" className="text-xs font-mono">
-                          {cmd.tool || "-"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="max-w-0">
-                        <code className="block truncate font-mono text-xs">
-                          {truncate(toolInput(cmd.command), CMD_MAX_LEN)}
-                        </code>
-                      </TableCell>
-                      <TableCell>
-                        {cmd.is_error ? (
-                          <Badge variant="destructive" className="text-xs">
-                            {t("Failed")}
-                          </Badge>
-                        ) : (
-                          <Badge variant="secondary" className="text-xs text-emerald-600">
-                            {t("Success")}
-                          </Badge>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                ))
+              )}
+            </TableBody>
+          </Table>
         </Card>
       </div>
 
