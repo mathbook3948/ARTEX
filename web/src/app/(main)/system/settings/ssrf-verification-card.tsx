@@ -5,11 +5,13 @@ import * as React from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+
+import { HelpPopover } from "./help-popover";
 
 export function SSRFVerificationCard() {
   const [url, setURL] = React.useState("");
@@ -47,14 +49,26 @@ export function SSRFVerificationCard() {
     }
   };
   return (
-    <Card data-testid="ssrf-verification-settings">
+    <Card className="mb-4 break-inside-avoid md:mb-6" data-testid="ssrf-verification-settings">
       <CardHeader>
         <CardTitle>{t("SSRF verification")}</CardTitle>
-        <CardDescription>
-          {t(
-            "Use the exact HTTP(S) verification URL required by your SRC program. This global setting applies to new agent runs, including tasks for other programs. Clear it to restore default behavior.",
-          )}
-        </CardDescription>
+        <CardDescription>{t("The verification URL your SRC program requires for SSRF checks.")}</CardDescription>
+        <CardAction>
+          <HelpPopover
+            label={t("SSRF verification")}
+            paragraphs={[
+              t(
+                "Use the exact HTTP(S) verification URL required by your SRC program. This global setting applies to new agent runs, including tasks for other programs. Clear it to restore default behavior.",
+              ),
+              t(
+                "The complete URL is shared with agents; do not include credentials. Saving does not contact the URL or verify SSRF. This guides agents, not network access controls.",
+              ),
+              t(
+                "LLM recording may retain this URL in request history. Clearing this setting does not delete past recordings.",
+              ),
+            ]}
+          />
+        </CardAction>
       </CardHeader>
       <CardContent className="space-y-3">
         <Label htmlFor="ssrf-verification-url">{t("Verification URL")}</Label>
@@ -69,16 +83,6 @@ export function SSRFVerificationCard() {
           spellCheck={false}
           onChange={(e) => setURL(e.target.value)}
         />
-        <p className="text-xs text-muted-foreground">
-          {t(
-            "The complete URL is shared with agents; do not include credentials. Saving does not contact the URL or verify SSRF. This guides agents, not network access controls.",
-          )}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            "LLM recording may retain this URL in request history. Clearing this setting does not delete past recordings.",
-          )}
-        </p>
         {error && (
           <p role="alert" className="break-words text-sm text-destructive">
             {error}

@@ -15,7 +15,7 @@ import { toast } from "sonner";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,19 +26,9 @@ import { CHAT_SEND_MODE_OPTIONS, type ChatSendMode, setChatSendMode, useChatSend
 import type { Settings } from "@/lib/types";
 
 import { initialSystemSettingsPageState, systemSettingsPageReducer } from "./_state/system-settings-page.reducer";
+import { HelpPopover, rich } from "./help-popover";
 import { NoiseProfileCard } from "./noise-profile-card";
 import { SSRFVerificationCard } from "./ssrf-verification-card";
-
-// Renders a translated string, turning <b>…</b> and <code>…</code> spans into elements, so a sentence with emphasis stays one key.
-function rich(s: string): React.ReactNode[] {
-  return s.split(/(<b>.*?<\/b>|<code>.*?<\/code>)/).map((part, i) => {
-    const b = /^<b>(.*)<\/b>$/.exec(part);
-    if (b) return <b key={i}>{b[1]}</b>;
-    const c = /^<code>(.*)<\/code>$/.exec(part);
-    if (c) return <code key={i}>{c[1]}</code>;
-    return part;
-  });
-}
 
 export default function SystemSettingsPage() {
   const [state, dispatch] = React.useReducer(systemSettingsPageReducer, initialSystemSettingsPageState);
@@ -362,17 +352,20 @@ export default function SystemSettingsPage() {
               <RadioTowerIcon className="size-4" />
               {t("Traffic capture")}
             </CardTitle>
-            <CardDescription>
-              {t(
-                "When enabled, every agent's HTTP traffic is stored in full through the recording proxy, and agents are injected with the traffic_search / traffic_get tools and proxy configuration (the prompt includes proxy notes).",
-              )}
-              <br />
-              {rich(
-                t(
-                  "When off (default) no traffic is recorded: the agent does <b>not</b> receive proxy configuration or traffic tools, and the prompt contains <b>no</b> proxy-related content. Agents are rebuilt immediately after switching.",
-                ),
-              )}
-            </CardDescription>
+            <CardDescription>{t("Record agents' HTTP traffic through the recording proxy.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Traffic capture")}
+                paragraphs={[
+                  t(
+                    "When enabled, every agent's HTTP traffic is stored in full through the recording proxy, and agents are injected with the traffic_search / traffic_get tools and proxy configuration (the prompt includes proxy notes).",
+                  ),
+                  t(
+                    "When off (default) no traffic is recorded: the agent does <b>not</b> receive proxy configuration or traffic tools, and the prompt contains <b>no</b> proxy-related content. Agents are rebuilt immediately after switching.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="space-y-2.5">
             <div className="flex items-center justify-between gap-4">
@@ -404,11 +397,17 @@ export default function SystemSettingsPage() {
               <EraserIcon className="size-4" />
               {t("Traffic retention")}
             </CardTitle>
-            <CardDescription>
-              {t(
-                "Delete recorded HTTP traffic older than the retention window to bound disk growth. Findings keep their bound evidence copies. 0 keeps traffic forever.",
-              )}
-            </CardDescription>
+            <CardDescription>{t("Delete recorded traffic after a set number of days.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Traffic retention")}
+                paragraphs={[
+                  t(
+                    "Delete recorded HTTP traffic older than the retention window to bound disk growth. Findings keep their bound evidence copies. 0 keeps traffic forever.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-end gap-2">
@@ -467,16 +466,21 @@ export default function SystemSettingsPage() {
               {t("Automatic agent traffic binding")}
             </CardTitle>
             <CardDescription id="agent-traffic-binding-description">
-              {rich(
-                t(
-                  "Off by default. When enabled, the report agent triggered on vulnerability creation reviews existing HTTP requests/responses and links the matching traffic before writing the report. <b>Reading packets and the extra tool calls increase token consumption.</b>",
-                ),
-              )}
-              <br />
-              {t(
-                "Reporting still works for TCP, uncaptured traffic, or when no traffic matches. This switch does not affect traffic capture, manual binding, or viewing saved evidence. It takes effect for the next round of agents; once disabled, new automatic bindings are rejected immediately.",
-              )}
+              {t("Link matching traffic when the report agent writes up a finding.")}
             </CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Automatic agent traffic binding")}
+                paragraphs={[
+                  t(
+                    "Off by default. When enabled, the report agent triggered on vulnerability creation reviews existing HTTP requests/responses and links the matching traffic before writing the report. <b>Reading packets and the extra tool calls increase token consumption.</b>",
+                  ),
+                  t(
+                    "Reporting still works for TCP, uncaptured traffic, or when no traffic matches. This switch does not affect traffic capture, manual binding, or viewing saved evidence. It takes effect for the next round of agents; once disabled, new automatic bindings are rejected immediately.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-4">
             <Label htmlFor="agent-traffic-binding" className="text-sm font-normal text-muted-foreground">
@@ -498,25 +502,23 @@ export default function SystemSettingsPage() {
               <RadioTowerIcon className="size-4" />
               {t("Global proxy")}
             </CardTitle>
-            <CardDescription>
-              {rich(
-                t(
-                  "All agents' <b>target traffic</b> egresses through this proxy (hide the source IP / use a jump host). Supports <b>http / https / socks5</b>, optionally with <code>user:pass</code> authentication. Empty = direct connection.",
-                ),
-              )}
-              <br />
-              {rich(
-                t(
-                  "With <b>traffic capture</b> on, it acts as the recording proxy's <b>upstream</b> (traffic is still stored in full, then egresses through this proxy); with capture off, it is injected directly into the agent's bash / WebFetch egress. Independent of the web search proxy and the LLM proxy.",
-                ),
-              )}
-              <br />
-              {rich(
-                t(
-                  "<b>Note</b>: with <b>capture off</b>, socks5 relies on each CLI tool honoring <code>ALL_PROXY</code> (curl works; some tools may ignore it). If you mainly use socks5, enable traffic capture — on that path the MITM does the dialing itself, invisible to tools and reliably effective.",
-                ),
-              )}
-            </CardDescription>
+            <CardDescription>{t("Route all agents' target traffic through one proxy.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Global proxy")}
+                paragraphs={[
+                  t(
+                    "All agents' <b>target traffic</b> egresses through this proxy (hide the source IP / use a jump host). Supports <b>http / https / socks5</b>, optionally with <code>user:pass</code> authentication. Empty = direct connection.",
+                  ),
+                  t(
+                    "With <b>traffic capture</b> on, it acts as the recording proxy's <b>upstream</b> (traffic is still stored in full, then egresses through this proxy); with capture off, it is injected directly into the agent's bash / WebFetch egress. Independent of the web search proxy and the LLM proxy.",
+                  ),
+                  t(
+                    "<b>Note</b>: with <b>capture off</b>, socks5 relies on each CLI tool honoring <code>ALL_PROXY</code> (curl works; some tools may ignore it). If you mainly use socks5, enable traffic capture — on that path the MITM does the dialing itself, invisible to tools and reliably effective.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             <Label htmlFor="global-proxy" className="text-sm font-normal text-muted-foreground">
@@ -557,19 +559,20 @@ export default function SystemSettingsPage() {
               <ShieldAlertIcon className="size-4" />
               {t("Operation constraint injection")}
             </CardTitle>
-            <CardDescription>
-              {rich(
-                t(
-                  'When enabled, each task\'s <b>operation constraints</b> (the allow/deny entries maintained under "Operation constraints" in the task overview) are spliced into the corresponding agent\'s system prompt to bound the exploration scope (e.g. "only test the current port", "no brute forcing").',
-                ),
-              )}
-              <br />
-              {rich(
-                t(
-                  "You can control injection into the <b>planner</b> and the <b>worker</b> separately; both are on by default. Switching takes effect immediately (read on the next turn) without rebuilding agents. When off, the agent no longer sees the constraints.",
-                ),
-              )}
-            </CardDescription>
+            <CardDescription>{t("Add each task's operation constraints to agent prompts.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Operation constraint injection")}
+                paragraphs={[
+                  t(
+                    'When enabled, each task\'s <b>operation constraints</b> (the allow/deny entries maintained under "Operation constraints" in the task overview) are spliced into the corresponding agent\'s system prompt to bound the exploration scope (e.g. "only test the current port", "no brute forcing").',
+                  ),
+                  t(
+                    "You can control injection into the <b>planner</b> and the <b>worker</b> separately; both are on by default. Switching takes effect immediately (read on the next turn) without rebuilding agents. When off, the agent no longer sees the constraints.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-4">
@@ -603,17 +606,20 @@ export default function SystemSettingsPage() {
               <FlaskConicalIcon className="size-4" />
               {t("Experimental features")}
             </CardTitle>
-            <CardDescription>
-              {t(
-                "Mechanisms still being validated, off by default. They may change agent behavior or affect stability; enable only after understanding the impact.",
-              )}
-              <br />
-              {rich(
-                t(
-                  "<b>noa context compaction</b>: the model actively compacts long conversation history (norma v0.4.0). When enabled, the four agent types integrated into the platform (<b>planner / worker / main agent / chat</b>) switch to noa-managed context in place of the built-in compaction, and the pre-compaction originals are archived under the task working directory for later review. Switching takes effect immediately (for runs started afterwards) without rebuilding agents; when disabled, the built-in compaction is restored immediately.",
-                ),
-              )}
-            </CardDescription>
+            <CardDescription>{t("Mechanisms still being validated. Off by default.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Experimental features")}
+                paragraphs={[
+                  t(
+                    "Mechanisms still being validated, off by default. They may change agent behavior or affect stability; enable only after understanding the impact.",
+                  ),
+                  t(
+                    "<b>noa context compaction</b>: the model actively compacts long conversation history (norma v0.4.0). When enabled, the four agent types integrated into the platform (<b>planner / worker / main agent / chat</b>) switch to noa-managed context in place of the built-in compaction, and the pre-compaction originals are archived under the task working directory for later review. Switching takes effect immediately (for runs started afterwards) without rebuilding agents; when disabled, the built-in compaction is restored immediately.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-4">
             <Label htmlFor="noa-compaction" className="text-sm font-normal text-muted-foreground">
@@ -634,19 +640,20 @@ export default function SystemSettingsPage() {
               <SearchIcon className="size-4" />
               {t("Web search")}
             </CardTitle>
-            <CardDescription>
-              {rich(
-                t(
-                  "This is the web search <b>master switch + source config</b>. Only when it is enabled can <b>each agent's config</b> separately choose whether to enable <b>web_search</b> (returns only titles/links/snippets without fetching bodies; fetching is handled by WebFetch). Web search does <b>not</b> go through the recording proxy and is independent of traffic capture.",
-                ),
-              )}
-              <br />
-              {rich(
-                t(
-                  "Sources: <b>DuckDuckGo (ddgs)</b> (no key needed), <b>Brave (free tier)</b> (requires a Brave API Key), <b>Tavily</b> (requires a Tavily API Key) or <b>DeepSeek</b> (reuses the current LLM config). When the master switch is off, the per-agent web search switches are unavailable.",
-                ),
-              )}
-            </CardDescription>
+            <CardDescription>{t("Let agents search the web and choose the search source.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Web search")}
+                paragraphs={[
+                  t(
+                    "This is the web search <b>master switch + source config</b>. Only when it is enabled can <b>each agent's config</b> separately choose whether to enable <b>web_search</b> (returns only titles/links/snippets without fetching bodies; fetching is handled by WebFetch). Web search does <b>not</b> go through the recording proxy and is independent of traffic capture.",
+                  ),
+                  t(
+                    "Sources: <b>DuckDuckGo (ddgs)</b> (no key needed), <b>Brave (free tier)</b> (requires a Brave API Key), <b>Tavily</b> (requires a Tavily API Key) or <b>DeepSeek</b> (reuses the current LLM config). When the master switch is off, the per-agent web search switches are unavailable.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-4">
@@ -693,25 +700,25 @@ export default function SystemSettingsPage() {
 
             {webSearch && backend === "deepseek" && (
               <div className="border-border/60 bg-muted/30 flex flex-col gap-2 rounded-md border p-3">
-                <p className="text-sm font-medium">{t("DeepSeek official web search")}</p>
-                <p className="text-muted-foreground text-xs leading-relaxed">
-                  {rich(
-                    t(
-                      "This source directly reuses the <b>currently active LLM config</b>. It therefore supports <b>official DeepSeek models only</b>, and that config <b>must use the anthropic protocol</b> — DeepSeek's OpenAI-protocol endpoint does not support server-side search. This source may stop working after switching LLM configs.",
-                    ),
-                  )}
-                </p>
-                <p className="text-muted-foreground text-xs leading-relaxed">
-                  {rich(
-                    t(
-                      "Unlike other sources, the search runs <b>server-side on DeepSeek</b>: each search consumes an extra model call (incurring token costs), search requests <b>do not go through the egress proxy above</b> and are <b>not recorded as traffic</b>; results contain <b>titles and links only</b> (no snippets); use WebFetch when you need the page body.",
-                    ),
-                  )}
-                </p>
-                <p className="text-muted-foreground text-xs leading-relaxed">
-                  {t(
-                    'Verify these conditions yourself; the system does not block on them. Use the "Test search" button below to run a real search and check.',
-                  )}
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium">{t("DeepSeek official web search")}</p>
+                  <HelpPopover
+                    label={t("DeepSeek official web search")}
+                    paragraphs={[
+                      t(
+                        "This source directly reuses the <b>currently active LLM config</b>. It therefore supports <b>official DeepSeek models only</b>, and that config <b>must use the anthropic protocol</b> — DeepSeek's OpenAI-protocol endpoint does not support server-side search. This source may stop working after switching LLM configs.",
+                      ),
+                      t(
+                        "Unlike other sources, the search runs <b>server-side on DeepSeek</b>: each search consumes an extra model call (incurring token costs), search requests <b>do not go through the egress proxy above</b> and are <b>not recorded as traffic</b>; results contain <b>titles and links only</b> (no snippets); use WebFetch when you need the page body.",
+                      ),
+                      t(
+                        'Verify these conditions yourself; the system does not block on them. Use the "Test search" button below to run a real search and check.',
+                      ),
+                    ]}
+                  />
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  {t("Works only with an official DeepSeek LLM config on the anthropic protocol.")}
                 </p>
               </div>
             )}
@@ -796,10 +803,20 @@ export default function SystemSettingsPage() {
 
             {webSearch && backend === "keenable" && (
               <div className="flex flex-col gap-2">
-                <Label htmlFor="keenable-key" className="text-sm font-normal text-muted-foreground">
-                  {t("Keenable Search API Key (optional)")}
-                  {keenableKeySet && <span className="ml-2 text-xs text-emerald-500">{t("Configured")}</span>}
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="keenable-key" className="text-sm font-normal text-muted-foreground">
+                    {t("Keenable Search API Key (optional)")}
+                    {keenableKeySet && <span className="ml-2 text-xs text-emerald-500">{t("Configured")}</span>}
+                  </Label>
+                  <HelpPopover
+                    label={t("Keenable Search API Key (optional)")}
+                    paragraphs={[
+                      t(
+                        "Queries leave this instance and go to api.keenable.ai. The request carries <b>X-Keenable-Title: ARTEX</b> so the provider can identify the caller. With no key, the public endpoint is rate-limited per IP; a key raises the limit, but the backend works without one.",
+                      ),
+                    ]}
+                  />
+                </div>
                 <div className="flex items-center gap-2">
                   <Input
                     id="keenable-key"
@@ -824,21 +841,24 @@ export default function SystemSettingsPage() {
                     {t("Save")}
                   </Button>
                 </div>
-                <p className="text-muted-foreground text-xs leading-relaxed">
-                  {rich(
-                    t(
-                      "Queries leave this instance and go to api.keenable.ai. The request carries <b>X-Keenable-Title: ARTEX</b> so the provider can identify the caller. With no key, the public endpoint is rate-limited per IP; a key raises the limit, but the backend works without one.",
-                    ),
-                  )}
-                </p>
               </div>
             )}
 
             {webSearch && (
               <div className="flex flex-col gap-2">
-                <Label htmlFor="ws-proxy" className="text-sm font-normal text-muted-foreground">
-                  {t("Egress proxy (optional)")}
-                </Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="ws-proxy" className="text-sm font-normal text-muted-foreground">
+                    {t("Egress proxy (optional)")}
+                  </Label>
+                  <HelpPopover
+                    label={t("Egress proxy (optional)")}
+                    paragraphs={[
+                      t(
+                        "A dedicated egress proxy used only to reach search endpoints (VPN/SOCKS etc.). Unrelated to the traffic-recording MITM proxy; use it to reach endpoints when the network is blocked.",
+                      ),
+                    ]}
+                  />
+                </div>
                 <div className="flex items-center gap-2">
                   <Input
                     id="ws-proxy"
@@ -852,19 +872,12 @@ export default function SystemSettingsPage() {
                     {t("Save")}
                   </Button>
                 </div>
-                <p className="text-muted-foreground text-xs">
-                  {t(
-                    "A dedicated egress proxy used only to reach search endpoints (VPN/SOCKS etc.). Unrelated to the traffic-recording MITM proxy; use it to reach endpoints when the network is blocked.",
-                  )}
-                </p>
               </div>
             )}
 
             {webSearch && (
               <div className="flex items-center justify-between gap-4 border-t pt-4">
-                <p className="text-muted-foreground text-xs">
-                  {t('Run a real "test" search with the current config (source + proxy + key) to verify it works.')}
-                </p>
+                <p className="text-muted-foreground text-xs">{t("Check the current settings with a real search.")}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -885,13 +898,17 @@ export default function SystemSettingsPage() {
               <RadioTowerIcon className="size-4" />
               {t("Custom scripts · Python interpreter")}
             </CardTitle>
-            <CardDescription>
-              {rich(
-                t(
-                  "Custom <b>script</b> tools run Python with it. Auto-detected at startup (python3 first); you can enter an absolute path to a venv / specific version here; leave empty to auto-detect at runtime.",
-                ),
-              )}
-            </CardDescription>
+            <CardDescription>{t("The Python that custom script tools run with.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Custom scripts · Python interpreter")}
+                paragraphs={[
+                  t(
+                    "Custom <b>script</b> tools run Python with it. Auto-detected at startup (python3 first); you can enter an absolute path to a venv / specific version here; leave empty to auto-detect at runtime.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
@@ -918,13 +935,17 @@ export default function SystemSettingsPage() {
               <CpuIcon className="size-4" />
               {t("Work concurrency · worker agent count")}
             </CardTitle>
-            <CardDescription>
-              {rich(
-                t(
-                  "The number of worker agents running concurrently per task (default 3). Higher values mean more parallel probing and higher consumption. Changes <b>apply to tasks started afterwards</b>; running tasks are unaffected.",
-                ),
-              )}
-            </CardDescription>
+            <CardDescription>{t("Worker agents running at once per task.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Work concurrency · worker agent count")}
+                paragraphs={[
+                  t(
+                    "The number of worker agents running concurrently per task (default 3). Higher values mean more parallel probing and higher consumption. Changes <b>apply to tasks started afterwards</b>; running tasks are unaffected.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="flex items-center gap-2">
@@ -950,17 +971,20 @@ export default function SystemSettingsPage() {
               <KeyboardIcon className="size-4" />
               {t("Chat input send key binding")}
             </CardTitle>
-            <CardDescription>
-              {t(
-                "Shared by the main-agent chat inputs on the chat page and task details; takes effect immediately on selection, no saving needed.",
-              )}
-              <br />
-              {rich(
-                t(
-                  "This preference <b>lives only in this browser</b>, does not sync with the account, and must be set again after switching browsers or clearing site data.",
-                ),
-              )}
-            </CardDescription>
+            <CardDescription>{t("Applies right away and is kept only in this browser.")}</CardDescription>
+            <CardAction>
+              <HelpPopover
+                label={t("Chat input send key binding")}
+                paragraphs={[
+                  t(
+                    "Shared by the main-agent chat inputs on the chat page and task details; takes effect immediately on selection, no saving needed.",
+                  ),
+                  t(
+                    "This preference <b>lives only in this browser</b>, does not sync with the account, and must be set again after switching browsers or clearing site data.",
+                  ),
+                ]}
+              />
+            </CardAction>
           </CardHeader>
           <CardContent className="flex items-center justify-between gap-4">
             <Label htmlFor="chat-send-mode" className="text-sm font-normal text-muted-foreground">
