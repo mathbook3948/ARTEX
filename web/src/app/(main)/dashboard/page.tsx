@@ -470,9 +470,9 @@ export default function DashboardPage() {
   // ── render ────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex flex-1 flex-col gap-4 pb-6">
+    <div className="flex flex-1 flex-col gap-4 2xl:grid 2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] 2xl:content-start">
       {/* ── Header ── */}
-      <div>
+      <div className="2xl:col-span-2">
         <div>
           <h1 className="text-lg font-semibold tracking-tight">{t("Overview")}</h1>
           <p className="text-xs text-muted-foreground">{t("System-wide status · live refresh")}</p>
@@ -480,7 +480,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Row 1: 5 stat cards ── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 2xl:col-span-2">
         {/* Active tasks */}
         <Card className="gap-1">
           <CardHeader className="pb-0">
@@ -576,7 +576,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Row 2: LLM token usage ── */}
-      <Card className="p-4">
+      <Card className="p-4 2xl:col-start-1">
         {/* Header */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold">
@@ -840,7 +840,7 @@ export default function DashboardPage() {
       </Card>
 
       {/* ── Row 3: Activity feed | Findings ── */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:col-start-1">
         {/* Activity feed */}
         <Card className="p-4">
           <div className="mb-3 flex items-center justify-between">
@@ -949,7 +949,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Row 4: Task table ── */}
-      <Card className="overflow-hidden p-0">
+      <Card className="overflow-hidden p-0 2xl:col-start-1">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div className="flex items-center gap-1.5 text-xs font-semibold">
             <ClockIcon className="size-3.5 text-muted-foreground" />
@@ -1037,7 +1037,7 @@ export default function DashboardPage() {
       </Card>
 
       {/* ── Row 5: Asset distribution | Traffic status codes | Interception & pending approvals ── */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+      <div className="grid grid-cols-1 content-start gap-3 lg:grid-cols-3 2xl:col-start-2 2xl:row-span-3 2xl:row-start-3 2xl:grid-cols-1">
         {/* Asset distribution */}
         <Card className="p-4">
           <SectionTitle icon={NetworkIcon} sub={t("By type")}>

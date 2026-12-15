@@ -269,6 +269,11 @@ export default function SharedBrowserPage() {
     );
   }
 
+  const frameBox = {
+    aspectRatio: `${status.width} / ${status.height}`,
+    width: `min(100cqw, 100cqh * ${status.width} / ${status.height})`,
+  };
+
   return (
     <div className="flex flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -425,7 +430,7 @@ export default function SharedBrowserPage() {
           role="application"
           aria-label={t("Shared browser view")}
           className={cn(
-            "relative overflow-hidden rounded-lg border bg-muted/30 outline-none",
+            "relative flex flex-fill items-center justify-center overflow-hidden rounded-lg border bg-muted/30 outline-none [container-type:size]",
             status.operator ? "ring-2 ring-amber-500/70" : "focus:ring-2 focus:ring-ring",
           )}
           onKeyDown={onKey("keyDown")}
@@ -440,8 +445,8 @@ export default function SharedBrowserPage() {
               alt={t("Live view of the shared browser")}
               src={`data:image/jpeg;base64,${frame}`}
               draggable={false}
-              className="block h-auto w-full select-none"
-              style={{ aspectRatio: `${status.width} / ${status.height}` }}
+              className="block h-auto select-none"
+              style={frameBox}
               onMouseDown={onMouseDown}
               onMouseUp={onMouseUp}
               onMouseMove={onMouseMove}
@@ -449,8 +454,8 @@ export default function SharedBrowserPage() {
             />
           ) : (
             <div
-              className="flex w-full flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground"
-              style={{ aspectRatio: `${status.width} / ${status.height}` }}
+              className="flex flex-col items-center justify-center gap-3 p-8 text-center text-muted-foreground text-sm"
+              style={frameBox}
             >
               <GlobeIcon className="size-10 opacity-40" />
               {placeholder}

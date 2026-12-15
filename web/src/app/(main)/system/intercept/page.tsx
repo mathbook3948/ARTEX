@@ -600,7 +600,7 @@ export default function InterceptPage() {
   // ---- render ----
 
   return (
-    <div className="flex flex-1 flex-col gap-5 p-6">
+    <div className="flex flex-1 flex-col gap-5">
       {/* ---- header ---- */}
       <div className="flex items-center gap-2.5">
         <ShieldAlertIcon className="h-5 w-5 shrink-0" />
@@ -667,12 +667,12 @@ export default function InterceptPage() {
             </Button>
           </div>
 
-          <Card>
-            <CardContent className="p-0">
+          <Card className="flex-fill">
+            <CardContent className="flex min-h-0 flex-1 flex-col p-0">
               {loading ? (
                 <p className="p-6 text-sm text-muted-foreground">{t("Loading…")}</p>
               ) : rules.length === 0 ? (
-                <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center">
                   <ShieldAlertIcon className="h-8 w-8 text-muted-foreground/40" />
                   <p className="text-sm text-muted-foreground">{t("No rules yet")}</p>
                   <Button size="sm" variant="outline" onClick={openNew}>
@@ -681,8 +681,8 @@ export default function InterceptPage() {
                   </Button>
                 </div>
               ) : (
-                <Table>
-                  <TableHeader>
+                <Table containerClassName="min-h-0 flex-1 overflow-auto">
+                  <TableHeader className="sticky top-0 z-10 bg-card">
                     <TableRow className="hover:bg-transparent">
                       <TableHead className="w-[72px]">{t("Priority")}</TableHead>
                       <TableHead>{t("Name")}</TableHead>

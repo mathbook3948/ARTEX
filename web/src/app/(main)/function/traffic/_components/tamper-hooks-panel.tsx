@@ -360,7 +360,7 @@ export function TamperHooksPanel({ recentExchanges = [] }: { recentExchanges?: T
         </div>
       </div>
 
-      <Card className="min-h-0 flex-1 overflow-auto p-0">
+      <Card className="flex-fill overflow-auto p-0">
         <Table>
           <TableHeader>
             <TableRow>

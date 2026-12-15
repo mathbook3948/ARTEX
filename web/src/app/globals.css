@@ -130,6 +130,12 @@ These serve as the fallback; there is no separate default.css file. */
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+@utility flex-fill {
+  flex: 1 1 0px;
+  height: 0;
+  min-height: --spacing(72);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

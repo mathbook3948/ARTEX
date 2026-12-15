@@ -785,14 +785,14 @@ export default function TasksPage() {
   );
 
   return (
-    <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
+    <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 gap-4">
       <TabsList className="mx-4 lg:mx-6">
         <TabsTrigger value="current">{t("Current tasks")}</TabsTrigger>
         <TabsTrigger value="archived">{t("Archived")}</TabsTrigger>
       </TabsList>
-      <TabsContent value="current">
-        <Card>
-          <CardContent className="flex flex-col gap-4 px-0 pt-6">
+      <TabsContent value="current" className="flex flex-col">
+        <Card className="flex-1">
+          <CardContent className="flex flex-1 flex-col gap-4 px-0 pt-6">
             <div className="flex flex-wrap items-center gap-2 px-4 lg:px-6">
               <div className="relative w-full sm:max-w-xs">
                 <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -926,16 +926,19 @@ export default function TasksPage() {
             </div>
 
             {tasks.length === 0 ? (
-              <div className="mx-4 flex items-center justify-center rounded-lg border border-dashed py-20 text-muted-foreground text-sm lg:mx-6">
+              <div className="mx-4 flex flex-fill items-center justify-center rounded-lg border border-dashed text-muted-foreground text-sm lg:mx-6">
                 {t('No tasks yet. Click "New task" at the top right to start.')}
               </div>
             ) : filtered.length === 0 ? (
-              <div className="mx-4 flex items-center justify-center rounded-lg border border-dashed py-20 text-muted-foreground text-sm lg:mx-6">
+              <div className="mx-4 flex flex-fill items-center justify-center rounded-lg border border-dashed text-muted-foreground text-sm lg:mx-6">
                 {t("No matching tasks.")}
               </div>
             ) : (
-              <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
-                <TableHeader className="[&_tr]:border-t">
+              <Table
+                containerClassName="flex-fill overflow-auto"
+                className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4"
+              >
+                <TableHeader className="sticky top-0 z-20 bg-card [&_tr]:border-t">
                   <TableRow>
                     <TableHead className="w-10">
                       <Checkbox
@@ -1019,7 +1022,7 @@ export default function TasksPage() {
           </CardContent>
         </Card>
       </TabsContent>
-      <TabsContent value="archived">
+      <TabsContent value="archived" className="flex flex-col">
         <TaskArchivesPanel onChanged={load} />
       </TabsContent>
     </Tabs>
@@ -1838,8 +1841,8 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
   }
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4 px-0 pt-6">
+    <Card className="flex-1">
+      <CardContent className="flex flex-1 flex-col gap-4 px-0 pt-6">
         <div className="flex flex-wrap items-center gap-2 px-4 lg:px-6">
           <div className="relative w-full sm:max-w-xs">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1891,11 +1894,11 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
           )}
         </div>
         {loading ? (
-          <div className="flex justify-center py-20">
+          <div className="flex flex-fill items-center justify-center">
             <Spinner />
           </div>
         ) : archives.length === 0 ? (
-          <Empty className="mx-4 border border-dashed lg:mx-6">
+          <Empty className="mx-4 flex-fill border border-dashed lg:mx-6">
             <EmptyHeader>
               <EmptyTitle>{t("No task archives")}</EmptyTitle>
               <EmptyDescription>
@@ -1904,8 +1907,11 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
             </EmptyHeader>
           </Empty>
         ) : (
-          <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
-            <TableHeader className="[&_tr]:border-t">
+          <Table
+            containerClassName="flex-fill overflow-auto"
+            className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4"
+          >
+            <TableHeader className="sticky top-0 z-20 bg-card [&_tr]:border-t">
               <TableRow>
                 <TableHead className="w-10">
                   <Checkbox

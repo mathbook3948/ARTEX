@@ -230,7 +230,7 @@ export default function LogsPage() {
         <ScrollToEndArea
           autoScroll={!paused}
           contentKey={filtered}
-          className="h-[calc(100vh-14rem)] rounded-lg border bg-card"
+          className="flex-fill rounded-lg border bg-card"
           viewportClassName="p-2 font-mono text-xs leading-relaxed"
         >
           {hasMore && (

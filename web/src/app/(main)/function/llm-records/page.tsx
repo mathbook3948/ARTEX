@@ -448,80 +448,78 @@ export default function LLMRecordsPage() {
       </div>
 
       {/* History table + inline detail (Burp-style split) */}
-      <div className="flex h-[calc(100vh-13rem)] min-h-0 flex-col gap-3">
+      <div className="flex flex-fill flex-col gap-3">
         <Card className="flex min-h-0 flex-1 flex-col overflow-hidden py-0">
-          <div className="min-h-0 flex-1 overflow-auto">
-            <Table>
-              <TableHeader className="sticky top-0 z-10 bg-card">
+          <Table containerClassName="min-h-0 flex-1 overflow-auto">
+            <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableRow>
+                <TableHead className="w-[130px]">{t("Time")}</TableHead>
+                <TableHead className="w-[60px]">{t("Task")}</TableHead>
+                <TableHead className="w-[90px]">{t("Worker")}</TableHead>
+                <TableHead className="w-[100px]">{t("Profile")}</TableHead>
+                <TableHead className="w-[140px]">{t("Model")}</TableHead>
+                <TableHead className="w-[70px]">{t("Latency")}</TableHead>
+                <TableHead className="w-[90px]">{t("Tokens")}</TableHead>
+                <TableHead className="w-[60px]">{t("Status")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {records.length === 0 ? (
                 <TableRow>
-                  <TableHead className="w-[130px]">{t("Time")}</TableHead>
-                  <TableHead className="w-[60px]">{t("Task")}</TableHead>
-                  <TableHead className="w-[90px]">{t("Worker")}</TableHead>
-                  <TableHead className="w-[100px]">{t("Profile")}</TableHead>
-                  <TableHead className="w-[140px]">{t("Model")}</TableHead>
-                  <TableHead className="w-[70px]">{t("Latency")}</TableHead>
-                  <TableHead className="w-[90px]">{t("Tokens")}</TableHead>
-                  <TableHead className="w-[60px]">{t("Status")}</TableHead>
+                  <TableCell colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
+                    {emptyTableContent()}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {records.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={8} className="py-12 text-center text-sm text-muted-foreground">
-                      {emptyTableContent()}
+              ) : (
+                records.map((rec) => (
+                  <TableRow
+                    key={rec.id}
+                    className={cn("cursor-pointer", selected?.id === rec.id && "bg-accent hover:bg-accent")}
+                    onClick={() => selectRecord(rec)}
+                  >
+                    <TableCell className="text-xs text-muted-foreground tabular-nums">
+                      {formatShortDateTime(rec.ts)}
+                    </TableCell>
+                    <TableCell className="text-xs font-mono text-muted-foreground">
+                      {rec.task_id ? `#${rec.task_id}` : "-"}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-xs font-mono">
+                        {rec.worker || "-"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-xs">{rec.profile_name || "-"}</span>
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-xs font-mono">{rec.model || "-"}</span>
+                    </TableCell>
+                    <TableCell>
+                      <span className={cn("text-xs", rec.latency_ms > 30000 && "text-amber-500")}>
+                        {fmtLatency(rec.latency_ms)}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-xs">
+                        {formatTokens(rec.input_tokens)} / {formatTokens(rec.output_tokens)}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {rec.status === "ok" ? (
+                        <Badge variant="secondary" className="text-xs text-emerald-600">
+                          {t("OK")}
+                        </Badge>
+                      ) : (
+                        <Badge variant="destructive" className="text-xs">
+                          {t("Error")}
+                        </Badge>
+                      )}
                     </TableCell>
                   </TableRow>
-                ) : (
-                  records.map((rec) => (
-                    <TableRow
-                      key={rec.id}
-                      className={cn("cursor-pointer", selected?.id === rec.id && "bg-accent hover:bg-accent")}
-                      onClick={() => selectRecord(rec)}
-                    >
-                      <TableCell className="text-xs text-muted-foreground tabular-nums">
-                        {formatShortDateTime(rec.ts)}
-                      </TableCell>
-                      <TableCell className="text-xs font-mono text-muted-foreground">
-                        {rec.task_id ? `#${rec.task_id}` : "-"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="text-xs font-mono">
-                          {rec.worker || "-"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-xs">{rec.profile_name || "-"}</span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-xs font-mono">{rec.model || "-"}</span>
-                      </TableCell>
-                      <TableCell>
-                        <span className={cn("text-xs", rec.latency_ms > 30000 && "text-amber-500")}>
-                          {fmtLatency(rec.latency_ms)}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-xs">
-                          {formatTokens(rec.input_tokens)} / {formatTokens(rec.output_tokens)}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        {rec.status === "ok" ? (
-                          <Badge variant="secondary" className="text-xs text-emerald-600">
-                            {t("OK")}
-                          </Badge>
-                        ) : (
-                          <Badge variant="destructive" className="text-xs">
-                            {t("Error")}
-                          </Badge>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                ))
+              )}
+            </TableBody>
+          </Table>
         </Card>
 
         {/* Inline detail panel */}

@@ -851,16 +851,21 @@ export default function FindingsPage() {
   };
 
   // The flat view and the asset view's right side are the same table + pagination, differing only in filter conditions.
-  const flatListCard = (
-    <Card className="gap-0 py-0">
-      <CardContent className="px-0">
+  const flatListCard = (className: string) => (
+    <Card className={cn("flex flex-col gap-0 py-0", className)}>
+      <CardContent className="flex min-h-0 flex-1 flex-col px-0">
         {flat.loading && !flat.loaded ? (
-          <div className="flex min-h-36 items-center justify-center">
+          <div className="flex min-h-36 flex-1 items-center justify-center">
             <Spinner />
           </div>
         ) : (
           <>
-            <FindingsTable items={flat.items} selectAllLabel={t("Select all on this page")} {...rowProps} />
+            <FindingsTable
+              items={flat.items}
+              selectAllLabel={t("Select all on this page")}
+              containerClassName="min-h-0 flex-1 overflow-auto"
+              {...rowProps}
+            />
             <TablePagination
               page={flatPage}
               pageSize={flatPageSize}
@@ -1119,12 +1124,12 @@ export default function FindingsPage() {
           </div>
         </div>
 
-        {view === "flat" && flatListCard}
+        {view === "flat" && flatListCard("flex-fill")}
 
         {view === "asset" && (
-          <div className="grid min-h-0 items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[24rem_minmax(0,1fr)]">
-            <Card className="gap-0 py-3 lg:sticky lg:top-4">
-              <CardContent className="flex flex-col px-3">
+          <div className="grid items-start gap-4 lg:flex-fill lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch xl:grid-cols-[24rem_minmax(0,1fr)]">
+            <Card className="gap-0 py-3 lg:min-h-0">
+              <CardContent className="flex min-h-0 flex-1 flex-col px-3">
                 {assetTree.loading && !assetTree.loaded ? (
                   <div className="flex min-h-36 items-center justify-center">
                     <Spinner />
@@ -1143,7 +1148,7 @@ export default function FindingsPage() {
                 )}
               </CardContent>
             </Card>
-            <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-h-0 min-w-0 flex-col gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-muted-foreground">
                 <button
                   type="button"
@@ -1172,7 +1177,7 @@ export default function FindingsPage() {
                   {t("{count} in total", { count: flat.total })}
                 </span>
               </div>
-              {flatListCard}
+              {flatListCard("lg:flex-fill")}
             </div>
           </div>
         )}

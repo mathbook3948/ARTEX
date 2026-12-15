@@ -552,41 +552,41 @@ function TaskDetailInner() {
       </header>
 
       {/* Tab content */}
-      <div className="flex-1 p-4 lg:p-6">
-        <TabsContent value="sessions" className="mt-0">
+      <div className="flex flex-1 flex-col p-4 lg:p-6">
+        <TabsContent value="sessions" className="mt-0 flex flex-col">
           <SessionsTab taskId={id} taskPaused={task?.status === "paused"} pendingIntercepts={pendingSummary.agents} />
         </TabsContent>
-        <TabsContent value="overview" className="mt-0">
+        <TabsContent value="overview" className="mt-0 flex flex-col">
           <OverviewTab taskId={id} />
         </TabsContent>
-        <TabsContent value="graph" className="mt-0">
+        <TabsContent value="graph" className="mt-0 flex flex-col">
           <GraphTab taskId={id} />
         </TabsContent>
-        <TabsContent value="broadcast" className="mt-0">
+        <TabsContent value="broadcast" className="mt-0 flex flex-col">
           <BroadcastTab taskId={id} />
         </TabsContent>
-        <TabsContent value="dreamer" className="mt-0">
+        <TabsContent value="dreamer" className="mt-0 flex flex-col">
           <DreamerSettings key={id} taskId={id} />
         </TabsContent>
-        <TabsContent value="findings" className="mt-0">
+        <TabsContent value="findings" className="mt-0 flex flex-col">
           <FindingsTab taskId={id} />
         </TabsContent>
-        <TabsContent value="retests" className="mt-0">
+        <TabsContent value="retests" className="mt-0 flex flex-col">
           <RetestsTab key={id} taskId={id} />
         </TabsContent>
-        <TabsContent value="assets" className="mt-0">
+        <TabsContent value="assets" className="mt-0 flex flex-col">
           <AssetsTab taskId={id} />
         </TabsContent>
-        <TabsContent value="credentials" className="mt-0">
+        <TabsContent value="credentials" className="mt-0 flex flex-col">
           <CredentialsTab taskId={id} />
         </TabsContent>
-        <TabsContent value="coverage" className="mt-0">
+        <TabsContent value="coverage" className="mt-0 flex flex-col">
           <CoverageGraphTab taskId={id} coverageEnabled={task?.coverage_enabled !== false} />
         </TabsContent>
-        <TabsContent value="intercept" className="mt-0">
+        <TabsContent value="intercept" className="mt-0 flex flex-col">
           <InterceptTab taskId={id} />
         </TabsContent>
-        <TabsContent value="report" className="mt-0">
+        <TabsContent value="report" className="mt-0 flex flex-col">
           <ReportTab taskId={id} />
         </TabsContent>
       </div>

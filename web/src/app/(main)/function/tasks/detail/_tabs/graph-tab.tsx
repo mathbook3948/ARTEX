@@ -47,9 +47,9 @@ export function GraphTab({ taskId }: { taskId: string }) {
   }, [taskId]);
 
   return (
-    <Card>
-      <CardContent className="p-0">
-        <ExplorationGraph nodes={nodes} edges={edges} className="h-[72vh]" />
+    <Card className="flex-fill">
+      <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+        <ExplorationGraph nodes={nodes} edges={edges} className="min-h-0 flex-1" />
       </CardContent>
     </Card>
   );
