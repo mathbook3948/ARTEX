@@ -301,3 +301,18 @@ html {
 :root:not(.dark) .react-flow {
   color-scheme: light;
 }
+
+/*
+ * Pulse live exploration edges with opacity on the edge's own <svg>, which the
+ * compositor animates alone. Animating stroke-dashoffset instead repainted the
+ * whole edge layer every frame, which grew with the size of the graph.
+ */
+.react-flow__edges > svg:has(> .explore-edge-live) {
+  animation: explore-edge-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes explore-edge-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
