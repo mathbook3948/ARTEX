@@ -3933,7 +3933,13 @@ func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 	}
 	pq.Hosts = hosts
 	pq.MatchNone = q.Get("company") != "" && len(hosts) == 0 // a company owning no host matches nothing
-	ex, matched, _ := tr.Page(pq, page, size)
+	ex, matched, err := tr.PageContext(r.Context(), pq, page, size)
+	if err != nil {
+		if r.Context().Err() == nil {
+			writeErr(w, 500, err.Error())
+		}
+		return
+	}
 	count, _ := tr.Count() // global total, for the stat card
 	enabled := s.m.TrafficEnabled()
 	// The proxy agents use: the local recording proxy with capture on, else
@@ -3963,9 +3969,11 @@ func (s *Server) getTrafficHosts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"hosts": []any{}})
 		return
 	}
-	hosts, err := tr.Hosts()
+	hosts, err := tr.HostsContext(r.Context())
 	if err != nil {
-		writeErr(w, 500, err.Error())
+		if r.Context().Err() == nil {
+			writeErr(w, 500, err.Error())
+		}
 		return
 	}
 	writeJSON(w, 200, map[string]any{"hosts": hosts})

@@ -53,10 +53,11 @@ export function TrafficPickerDialog({
   const alreadyBound = new Set(bound.map((b) => b.snapshot.source_traffic_id));
   React.useEffect(() => {
     let active = true;
+    const abort = new AbortController();
     dispatch({ type: "list/loadStarted" });
     const timer = setTimeout(() => {
       api
-        .traffic(page, PAGE_SIZE, host, method === "all" ? "" : method, query)
+        .traffic(page, PAGE_SIZE, host, method === "all" ? "" : method, query, {}, abort.signal)
         .then((d) => {
           if (active) dispatch({ type: "list/loaded", items: d.exchanges ?? [], total: d.total ?? 0 });
         })
@@ -70,6 +71,7 @@ export function TrafficPickerDialog({
     return () => {
       active = false;
       clearTimeout(timer);
+      abort.abort();
     };
   }, [page, host, method, query]);
 

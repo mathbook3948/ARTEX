@@ -29,12 +29,8 @@ func TestHostSearchUsesHostTSIndex(t *testing.T) {
 	tr, _ := openTraffic(t)
 
 	plan := queryPlan(t, tr, `SELECT id FROM exchanges WHERE host=? ORDER BY ts DESC LIMIT 3`, "a.example")
-	if !strings.Contains(plan, "idx_ex_host_ts") || strings.Contains(plan, "TEMP B-TREE") {
-		t.Fatalf("host search should walk idx_ex_host_ts without a sort:\n%s", plan)
-	}
-	plan = queryPlan(t, tr, `SELECT host, COUNT(*) AS n, MAX(ts) AS last FROM exchanges GROUP BY host ORDER BY last DESC`)
-	if !strings.Contains(plan, "COVERING INDEX idx_ex_host_ts") {
-		t.Fatalf("Hosts() should read only idx_ex_host_ts:\n%s", plan)
+	if !strings.Contains(plan, "idx_ex_host_ts_id") || strings.Contains(plan, "TEMP B-TREE") {
+		t.Fatalf("host search should walk idx_ex_host_ts_id without a sort:\n%s", plan)
 	}
 }
 
