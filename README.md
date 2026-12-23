@@ -914,6 +914,10 @@ known to be HTTPS: directly over TLS, or via `X-Forwarded-Proto: https` from a t
 same list above enables it, so with nginx in front, the 443 server answers with HSTS after you set
 `ARTEX_TRUSTED_PROXIES`.
 
+**MCP clients**: to connect Claude Code or Codex through the proxy, set `ARTEX_PUBLIC_URL` to the
+address users open, for example `https://artex.example.com`. See
+[docs/MCP_SERVER.md](docs/MCP_SERVER.md).
+
 > Only when SSE needs a different origin from the page (e.g. a dedicated subdomain) should you set
 > `NEXT_PUBLIC_SSE_BASE` **at build time** (it is baked into the static bundle during `next build`;
 > setting it at container runtime has no effect).

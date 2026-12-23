@@ -648,21 +648,26 @@ func issueSessionFailed(w http.ResponseWriter, err error) {
 	writeErr(w, 503, errDataSourceUnavailable)
 }
 
-// sessionUserAgent returns the User-Agent cut to userAgentMaxBytes on a
-// character boundary, as valid UTF-8 without control, format (such as the
-// right-to-left override U+202E) or line and paragraph separator characters,
-// so it is stored and shown as one plain line.
+// sessionUserAgent returns the User-Agent as one plain line of at most
+// userAgentMaxBytes.
 func sessionUserAgent(r *http.Request) string {
-	ua := r.UserAgent()
-	if len(ua) > userAgentMaxBytes {
-		ua = ua[:userAgentMaxBytes]
+	return plainLine(r.UserAgent(), userAgentMaxBytes)
+}
+
+// plainLine returns s cut to max bytes on a character boundary, as valid UTF-8
+// without control, format (such as the right-to-left override U+202E) or line
+// and paragraph separator characters, so it is stored and shown as one plain
+// line.
+func plainLine(s string, max int) string {
+	if len(s) > max {
+		s = s[:max]
 	}
 	return strings.Map(func(c rune) rune {
 		if unicode.In(c, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) {
 			return -1
 		}
 		return c
-	}, strings.ToValidUTF8(ua, ""))
+	}, strings.ToValidUTF8(s, ""))
 }
 
 // passwordHashKey is the setting where releases before the users table kept

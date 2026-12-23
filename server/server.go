@@ -104,6 +104,7 @@ type Server struct {
 	loginLimit     *loginLimiter  // per-IP attempt limit on POST /api/auth/login
 	pwdLimit       *loginLimiter  // attempt limit on POST /api/auth/change-password (IP + session token)
 	trustedProxies []netip.Prefix // ARTEX_TRUSTED_PROXIES; see clientIP
+	publicURL      string         // ARTEX_PUBLIC_URL; see oauthOrigin
 
 	// concMu serializes concurrency-cap decisions (admission + reconcile) so a
 	// scheduler tick and an HTTP settings change / task creation can't both count
@@ -1194,6 +1195,7 @@ func (s *Server) apiRoutes() *apiMux {
 	s.handle(mux, "GET /api/intercept/judge", perm.Authenticated, s.interceptGetJudgeConfig)
 	s.handle(mux, "PUT /api/intercept/judge", perm.Authenticated, s.interceptSetJudgeConfig)
 	s.handle(mux, "GET /api/intercept/judge/usage", perm.Authenticated, s.interceptJudgeUsage) // cumulative token usage of fallback approval
+	s.registerOAuthAPI(mux)
 
 	return mux
 }
@@ -1210,7 +1212,8 @@ func (s *Server) handlerFor(mux *apiMux) http.Handler {
 	// everything else is served by the embedded frontend (public — auth is
 	// enforced client-side and on the API). With the
 	// no-embed build the webui handler just 404s (run `next dev` separately).
-	securedAPI := cors(s.requireAuth(s.requirePerm(mux)))
+	permitted := s.requirePerm(mux)
+	securedAPI := cors(s.requireAuth(permitted))
 	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Posture is a live security snapshot. Set no-store before auth so counts
 		// and 401/503 responses cannot be reused from a browser or proxy cache.
@@ -1221,6 +1224,18 @@ func (s *Server) handlerFor(mux *apiMux) http.Handler {
 	})
 	root := http.NewServeMux()
 	root.Handle("/api/", api)
+	// The MCP endpoint checks its own access tokens; the OAuth routes are the
+	// ones a client calls before it has one (oauth.go).
+	root.Handle("/mcp", s.mcpHandler(permitted))
+	root.HandleFunc("GET /.well-known/oauth-protected-resource", s.withMetadataOrigin(oauthResourceMetadata))
+	root.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", s.withMetadataOrigin(oauthResourceMetadata))
+	root.HandleFunc("GET /.well-known/oauth-authorization-server", s.withMetadataOrigin(oauthServerMetadata))
+	// The web UI answers every other path with a page, which a client probing
+	// for metadata would take for a document.
+	root.HandleFunc("/.well-known/", http.NotFound)
+	root.HandleFunc("POST /oauth/register", s.withOAuthOrigin(s.oauthRegister))
+	root.HandleFunc("POST /oauth/token", s.withOAuthOrigin(s.oauthToken))
+	root.HandleFunc("POST /oauth/revoke", s.withOAuthOrigin(s.oauthRevoke))
 	webui := s.webuiHandler()
 	root.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// Document-only headers; the shared ones come from securityHeaders.
@@ -1236,7 +1251,7 @@ func (s *Server) handlerFor(mux *apiMux) http.Handler {
 // with a valid session gets the service name and version; the web UI's
 // preferences panel reads the version, and sends its token.
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.authenticate(r); err != nil {
+	if _, err := s.currentPrincipal(r); err != nil {
 		writeJSON(w, 200, map[string]any{"ok": true})
 		return
 	}

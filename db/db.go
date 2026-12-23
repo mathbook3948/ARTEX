@@ -10,6 +10,8 @@
 //   - A published migration is never edited: Open refuses to start when an
 //     applied migration's checksum no longer matches its file. Fix forward
 //     with a new migration instead.
+//   - Tables only this fork has go in fork_schema.sql (see its header), so
+//     their numbers never collide with upstream's migrations.
 package db
 
 import (
@@ -33,6 +35,9 @@ import (
 
 //go:embed schema.sql
 var schemaSQL string
+
+//go:embed fork_schema.sql
+var forkSchemaSQL string
 
 const schemaMigrationLockKey int64 = 7337741001
 
@@ -229,6 +234,9 @@ func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
 		// whose own lock request would wait on conn forever.
 		if err := applyMigrations(context.Background(), conn, migrations); err != nil {
 			return fmt.Errorf("apply migrations: %w", err)
+		}
+		if _, err := conn.ExecContext(context.Background(), forkSchemaSQL); err != nil {
+			return fmt.Errorf("apply fork schema: %w", err)
 		}
 		if err := d.seedBuiltins(); err != nil {
 			return fmt.Errorf("seed builtins: %w", err)

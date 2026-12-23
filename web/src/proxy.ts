@@ -8,6 +8,8 @@ export function proxy(request: NextRequest) {
   if (process.env.NEXT_PUBLIC_MOCK === "1") return NextResponse.next();
 
   const { pathname } = request.nextUrl;
+  // Checks the session itself and comes back here after the login (lib/login-return.ts).
+  if (pathname === "/oauth/authorize") return NextResponse.next();
   const token = request.cookies.get("artex_token")?.value;
   const isAuthPage = AUTH_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 

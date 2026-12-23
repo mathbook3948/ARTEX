@@ -27,6 +27,7 @@ import type { Settings } from "@/lib/types";
 
 import { initialSystemSettingsPageState, systemSettingsPageReducer } from "./_state/system-settings-page.reducer";
 import { HelpPopover } from "./help-popover";
+import { MCPAccessCard } from "./mcp-access-card";
 import { NoiseProfileCard } from "./noise-profile-card";
 import { SSRFVerificationCard } from "./ssrf-verification-card";
 
@@ -455,6 +456,7 @@ export default function SystemSettingsPage() {
           </CardContent>
         </Card>
 
+        <MCPAccessCard />
         <NoiseProfileCard />
         <DNSLogCard />
         <SSRFVerificationCard />

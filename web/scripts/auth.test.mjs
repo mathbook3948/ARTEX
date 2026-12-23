@@ -401,3 +401,34 @@ test("no other source file calls the network directly", () => {
   }
   assert.deepEqual(offenders, []);
 });
+
+test("signing in returns once to the page that asked for it", () => {
+  const source = readFileSync(new URL("../src/lib/login-return.ts", import.meta.url), "utf8");
+  const storage = new Map();
+  const visited = [];
+  const exports = {};
+  vm.runInNewContext(
+    ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    {
+      exports,
+      window: {
+        location: {
+          pathname: "/oauth/authorize",
+          search: "?client_id=a&state=b",
+          replace: (to) => visited.push(to),
+        },
+      },
+      sessionStorage: {
+        getItem: (k) => storage.get(k) ?? null,
+        setItem: (k, v) => storage.set(k, v),
+        removeItem: (k) => storage.delete(k),
+      },
+    },
+  );
+  exports.loginThenReturnHere();
+  assert.deepEqual(visited, ["/login"]);
+  assert.equal(exports.takeLoginReturn(), "/oauth/authorize?client_id=a&state=b");
+  assert.equal(exports.takeLoginReturn(), "/function/tasks");
+});

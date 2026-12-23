@@ -22,6 +22,7 @@ import type {
   FindingTraffic,
   FindingTrafficBinding,
   IntentAsset,
+  MCPAccess,
   ScopeRow,
   Task,
   TaskArchive,
@@ -2377,6 +2378,14 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/settings/dnslog" && m === "PUT")
     return { enabled: b.enabled, server: b.server, domain: b.domain, token_set: Boolean(b.token) };
   if (path === "/settings/dnslog/test" && m === "POST") return { ok: true };
+  if (path === "/oauth/authorize" && m === "GET")
+    return { client_name: "Claude Code", redirect_host: "localhost:3118", username: "ARTEX" };
+  if (path === "/oauth/authorize" && m === "POST") return { redirect_to: "/system/settings" };
+  if (path === "/oauth/grants" && m === "GET") return { url: "https://artex.example.com/mcp", grants: mockMCPGrants };
+  if (path.startsWith("/oauth/grants/") && m === "DELETE") {
+    mockMCPGrants = mockMCPGrants.filter((grant) => path !== `/oauth/grants/${grant.id}`);
+    return undefined;
+  }
   if (path === "/settings/ssrf-verification" && m === "GET") return { url: ssrfVerificationURL };
   if (path === "/settings/ssrf-verification" && m === "PUT") {
     ssrfVerificationURL = String(b.url ?? "");
@@ -2670,4 +2679,13 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     : {};
 }
 
+let mockMCPGrants: MCPAccess["grants"] = [
+  {
+    id: "demo-1",
+    client_name: "Claude Code",
+    created_at: "2026-12-20T09:12:00Z",
+    last_used_at: "2026-12-23T02:40:00Z",
+  },
+  { id: "demo-2", client_name: "Codex", created_at: "2026-12-21T01:05:00Z", last_used_at: "2026-12-22T11:18:00Z" },
+];
 let ssrfVerificationURL = "";
