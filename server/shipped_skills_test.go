@@ -3,6 +3,8 @@ package server
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -68,6 +70,49 @@ func TestBbotSkillIngestionTreatsEventsAsUntrusted(t *testing.T) {
 	} {
 		if !strings.Contains(text, marker) {
 			t.Errorf("bbot skill missing marker %q", marker)
+		}
+	}
+}
+
+func TestWebExploitationIndexListsEveryNote(t *testing.T) {
+	dir := filepath.Join("..", "skills", "web-exploitation")
+	raw, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := regexp.MustCompile("`([a-z0-9-]+\\.md)`")
+	var indexed []string
+	for _, m := range link.FindAllStringSubmatch(string(raw), -1) {
+		indexed = append(indexed, m[1])
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "references"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notes []string
+	for _, e := range entries {
+		notes = append(notes, e.Name())
+		if !slices.Contains(indexed, e.Name()) {
+			t.Errorf("note %s is not in the SKILL.md index", e.Name())
+		}
+	}
+	for _, name := range indexed {
+		if !slices.Contains(notes, name) {
+			t.Errorf("SKILL.md index names a missing note %s", name)
+		}
+	}
+	for _, name := range notes {
+		body, err := os.ReadFile(filepath.Join(dir, "references", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(body), "\n## Proof standard\n") {
+			t.Errorf("note %s has no proof standard", name)
+		}
+		for _, m := range link.FindAllStringSubmatch(string(body), -1) {
+			if !slices.Contains(notes, m[1]) {
+				t.Errorf("note %s links a missing note %s", name, m[1])
+			}
 		}
 	}
 }

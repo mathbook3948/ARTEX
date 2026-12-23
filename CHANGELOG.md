@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Two skills for web tests: `web-exploitation` and `cve-research`.** `web-exploitation` holds 44 short notes, one per vulnerability class, with probes, the proof the class needs and its usual false positives; the agent reads only the note it needs. `cve-research` takes a product and version, queries NVD with a bundled script and lists known-exploited and high-severity CVEs first with their affected version ranges, then guides the check of whether the target is affected. Both are visible to the pentest and worker agents by default, also after an upgrade, and can be turned off per agent. The script contacts only `services.nvd.nist.gov`; with `ARTEX_SANDBOX=required` the task's egress scope must include that host. Adapted from artex-arsenal-kit (MIT).
+
 ### Security
 
 - **Self-hosted model endpoints on private addresses work without configuration.** The model URL guard refused loopback, RFC1918, unique-local and CGNAT endpoints unless their exact `host:port` was in `ARTEX_LLM_PRIVATE_ENDPOINTS`, so a vLLM or Ollama server on the LAN failed with `endpoint URL host is not allowed` in the model list, the connection test and at run time. Those ranges are now allowed by default. Link-local, cloud-metadata, multicast and reserved addresses stay refused. `ARTEX_LLM_PUBLIC_ONLY=1` restores the strict public-only policy with the `ARTEX_LLM_PRIVATE_ENDPOINTS` allow-list, and in that mode a refused private IP literal now names the setting.

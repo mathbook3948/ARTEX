@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -27,7 +29,7 @@ func skillRowState(t *testing.T, d *DB, agentID int64, skill string) (exists, en
 // TestSkillVisibilityOffIsNotResurrectedBySeed pins the behaviour the seed policy
 // comment already claims: a toggle-off survives the next startup.
 //
-// The seeded map is api-recon -> {pentest, worker}; the agents it names are
+// api-recon is seeded for {pentest, worker}; the agents it names are
 // restored in cleanup so running this suite against a live dev database leaves no
 // changed tool surface behind.
 func TestSkillVisibilityOffIsNotResurrectedBySeed(t *testing.T) {
@@ -139,5 +141,13 @@ func TestSkillVisibilityOffIsNotResurrectedBySeed(t *testing.T) {
 	}
 	if names, _ := d.AgentSkillNames(worker.ID); !slices.Contains(names, skill) {
 		t.Fatalf("a deleted-then-seeded %s should be visible again, got %v", skill, names)
+	}
+}
+
+func TestBuiltinSkillVisibilityNamesShippedSkills(t *testing.T) {
+	for name := range builtinSkillVisibility {
+		if _, err := os.Stat(filepath.Join("..", "skills", name, "SKILL.md")); err != nil {
+			t.Errorf("skill %s is seeded as visible but not shipped: %v", name, err)
+		}
 	}
 }
