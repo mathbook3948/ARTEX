@@ -14,9 +14,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
+
+	"github.com/Autumn-27/artex/db"
 )
 
 // fakePG is a PostgreSQL wire endpoint. It lets any user in without a password, like
@@ -163,6 +164,11 @@ func TestConnectWithoutPasswordRealPG(t *testing.T) {
 	if dsn == "" {
 		t.Skip("ARTEX_PG_DSN not set")
 	}
+	pg, err := db.Open(dsn) // creates the package's database
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pg.Close()
 	spec := isolationSpec(ExecPrivilege{Enabled: true, UID: 10001, GID: 10001}, IsolationTargets{DSN: dsn})
 	if len(spec.DB) == 0 {
 		t.Fatal("no database in the spec")
@@ -172,27 +178,17 @@ func TestConnectWithoutPasswordRealPG(t *testing.T) {
 		return errors.As(err, &pgErr) && (pgErr.Code == "28P01" || pgErr.Code == "28000")
 	}
 	for i := range spec.DB {
-		db := &spec.DB[i]
-		cfg, err := pgx.ParseConfig("sslmode=prefer connect_timeout=5")
-		if err != nil {
-			t.Fatal(err)
+		target := &spec.DB[i]
+		wrongErr := connectWithPassword(target, rand.Text())
+		if wrongErr != nil && !authRefused(wrongErr) {
+			t.Fatalf("connection with a wrong password to %s:%d: %v", target.Host, target.Port, wrongErr)
 		}
-		cfg.Host, cfg.Port, cfg.User, cfg.Database, cfg.Password = db.Host, db.Port, db.User, db.Database, rand.Text()
-		for _, fb := range cfg.Fallbacks {
-			fb.Host, fb.Port = db.Host, db.Port
-		}
-		conn, wrongErr := pgx.ConnectConfig(t.Context(), cfg)
-		if wrongErr == nil {
-			conn.Close(t.Context())
-		} else if !authRefused(wrongErr) {
-			t.Fatalf("connection with a wrong password to %s:%d: %v", db.Host, db.Port, wrongErr)
-		}
-		err = connectWithoutPassword(db)
+		err := connectWithoutPassword(target)
 		if wrongErr == nil && err != nil {
-			t.Errorf("%s:%d takes any password, yet the probe did not report it: %v", db.Host, db.Port, err)
+			t.Errorf("%s:%d takes any password, yet the probe did not report it: %v", target.Host, target.Port, err)
 		}
 		if wrongErr != nil && !authRefused(err) {
-			t.Errorf("connection without password to %s:%d: %v, want an authentication failure (28P01/28000)", db.Host, db.Port, err)
+			t.Errorf("connection without password to %s:%d: %v, want an authentication failure (28P01/28000)", target.Host, target.Port, err)
 		}
 	}
 }
