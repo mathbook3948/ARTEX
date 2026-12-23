@@ -3,6 +3,9 @@
 package server
 
 import (
+	"errors"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,16 +20,13 @@ import (
 // directory like /app/keys (0700, jwt.key and secret.key 0600) and a 0600 config.
 type isolationRootFixture struct {
 	*execRootFixture
-	keyDir, config string
+	keyDir, config, dsn string
 }
 
 func newIsolationRootFixture(t *testing.T) *isolationRootFixture {
 	t.Helper()
 	f := newExecRootFixture(t) // skips without root
-	if err := InstallBashShim(f.priv); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(filepath.SplitList(os.Getenv("PATH"))[0]) })
+	installIsolationShim(t, f)
 	keyDir := filepath.Join(f.data, "..", filepath.Base(f.data)+"-keys")
 	if err := os.Mkdir(keyDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -42,22 +42,54 @@ func newIsolationRootFixture(t *testing.T) *isolationRootFixture {
 	if err := os.WriteFile(config, []byte(`{"database":{"dsn":"postgres://u:pw@h/db"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return &isolationRootFixture{execRootFixture: f, keyDir: keyDir, config: config}
+	host, port := fakePG(t, false)
+	return &isolationRootFixture{execRootFixture: f, keyDir: keyDir, config: config, dsn: isolationTestDSN(host, port)}
 }
 
 func (f *isolationRootFixture) targets() IsolationTargets {
-	return IsolationTargets{DataDir: f.data, KeyDir: f.keyDir, ConfigPath: f.config, DSN: os.Getenv("ARTEX_PG_DSN")}
+	return IsolationTargets{DataDir: f.data, KeyDir: f.keyDir, ConfigPath: f.config, DSN: f.dsn}
+}
+
+func isolationTestDSN(host string, port uint16) string {
+	return "postgres://artex:server-password@" + net.JoinHostPort(host, strconv.Itoa(int(port))) + "/artex"
+}
+
+// installIsolationShim installs the Bash shim and gives the probe a copy of the test
+// binary that the executor can reach: go test builds it in a 0700 directory.
+func installIsolationShim(t *testing.T, f *execRootFixture) {
+	t.Helper()
+	if err := InstallBashShim(f.priv); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(filepath.SplitList(os.Getenv("PATH"))[0]) })
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.Open(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	probe := filepath.Join(f.tmp, "isolation-probe")
+	dst, err := os.OpenFile(probe, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, copyErr := io.Copy(dst, src)
+	if err := errors.Join(copyErr, dst.Chmod(0o755), dst.Close()); err != nil {
+		t.Fatal(err)
+	}
+	prev := isolationProbeBinary
+	isolationProbeBinary = func() (string, error) { return probe, nil }
+	t.Cleanup(func() { isolationProbeBinary = prev })
 }
 
 // The deployment the self-test is for: root server, executor drop, shim, root-only
-// keys and config. It passes, through the real Bash shim, and with ARTEX_PG_DSN set
-// it also finds that the executor cannot open a session on that database without
-// the password (PostgreSQL asks for one on TCP).
+// keys and config, and a database that asks for a password. It passes, through the
+// real Bash shim.
 func TestIsolationSelfTestPassesAsRoot(t *testing.T) {
 	f := newIsolationRootFixture(t)
-	if os.Getenv("ARTEX_PG_DSN") == "" {
-		t.Log("ARTEX_PG_DSN unset: the database check is not exercised")
-	}
 	if err := IsolationSelfTest(f.priv, f.targets()); err != nil {
 		t.Fatalf("self-test on an isolated setup: %v", err)
 	}
@@ -153,10 +185,7 @@ func TestPrepareExecPrivilegeOwnsKeysAndConfigAsRoot(t *testing.T) {
 	if err != nil || string(out) != "done\n" {
 		t.Fatalf("executor read of the key and config: %v\n%s", err, out)
 	}
-	if err := InstallBashShim(f.priv); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(filepath.SplitList(os.Getenv("PATH"))[0]) })
+	installIsolationShim(t, f)
 	// As at startup (cmd/artex): the 0755 key dir is locked down before the self-test.
 	if err := LockDownKeyDir(keyDir); err != nil {
 		t.Fatal(err)
@@ -262,9 +291,9 @@ func TestIsolationSelfTestDetectsWritableSkillsAsRoot(t *testing.T) {
 // the probe, as the executor, opens a session on it.
 func TestIsolationSelfTestDetectsPasswordlessDatabaseAsRoot(t *testing.T) {
 	f := newIsolationRootFixture(t)
-	host, port := fakeTrustPG(t)
+	host, port := fakePG(t, true)
 	tg := f.targets()
-	tg.DSN = "postgres://artex:server-password@" + host + ":" + strconv.Itoa(int(port)) + "/artex"
+	tg.DSN = isolationTestDSN(host, port)
 	err := IsolationSelfTest(f.priv, tg)
 	if err == nil || !strings.Contains(err.Error(), `database session as "artex"`) {
 		t.Fatalf("self-test against a passwordless database: %v", err)
