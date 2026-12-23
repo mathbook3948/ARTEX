@@ -69,8 +69,9 @@ func seconds(d time.Duration) int64 { return int64(d / time.Second) }
 
 // CreateOAuthCode stores a code approved in session sessionID. The session and
 // the password version are read in the same statement as the insert, and the
-// session row stays locked until the code is stored, so a concurrent sign-out
-// or password change cannot leave a usable code behind.
+// session row stays locked until the code is stored, so a session that is
+// ending cannot approve a client. A client approved before a sign-out stays
+// connected; a password change or RevokeUserSessions ends it.
 // ErrOAuthInvalidGrant: the session is no longer active.
 func (d *DB) CreateOAuthCode(hash []byte, c OAuthCode, sessionID, versionKey string, ttl time.Duration) error {
 	if err := d.deleteExpiredOAuth(); err != nil {
