@@ -91,6 +91,20 @@ class CVELookupTest(unittest.TestCase):
         self.assertIn("affected: acme:shop >= 1.0 < 1.4.2\n", out)
         self.assertIn("A flaw in Shop.", out)
 
+    def test_cpe_accepts_escaped_dots_upper_case_and_a_wildcard_vendor(self):
+        self.records = [cve(1001, 5.0, criteria="cpe:2.3:a:acme:shop:2.0:beta9:*:*:*:*:*:*")]
+        _, out, _ = self.run_script("--cpe", r"cpe:2.3:a:*:Shop:2\.0\.0\.1")
+        self.assertEqual(self.requests[0]["virtualMatchString"], "cpe:2.3:a:*:shop:2.0.0.1:*:*:*:*:*:*:*")
+        self.assertIn("affected: acme:shop 2.0 beta9\n", out)
+
+    def test_primary_score_wins_over_a_newer_secondary_one(self):
+        record = cve(1001, 9.8)
+        record["metrics"]["cvssMetricV40"] = [
+            {"type": "Secondary", "cvssData": {"version": "4.0", "baseScore": 6.9, "baseSeverity": "MEDIUM"}}]
+        self.assertEqual(cve_lookup.severity(record)["score"], 9.8)
+        del record["metrics"]["cvssMetricV31"]
+        self.assertEqual(cve_lookup.severity(record)["score"], 6.9)
+
     def test_kev_filter(self):
         self.records = [cve(1001, 9.8), cve(1002, 4.0, kev="2024-06-01")]
         _, out, _ = self.run_script("--keyword", "shop", "--kev")

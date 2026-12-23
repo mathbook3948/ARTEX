@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/norma/skill"
 )
 
@@ -113,6 +115,27 @@ func TestWebExploitationIndexListsEveryNote(t *testing.T) {
 			if !slices.Contains(notes, m[1]) {
 				t.Errorf("note %s links a missing note %s", name, m[1])
 			}
+		}
+	}
+}
+
+// The target gate reads a four-part version in a command as an IP address.
+func TestCVELookupExamplesNameNoTarget(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "skills", "cve-research", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands := regexp.MustCompile(`(?m)^python3 .*$`).FindAllString(string(raw), -1)
+	if len(commands) == 0 {
+		t.Fatal("no example command found")
+	}
+	for _, command := range commands {
+		input, err := json.Marshal(map[string]string{"command": command})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := intercept.ExtractTargets("Bash", input); len(got) != 0 {
+			t.Errorf("%s names the targets %v", command, got)
 		}
 	}
 }
