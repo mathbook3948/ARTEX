@@ -32,7 +32,7 @@ ARTEX refuses the endpoint and its sign-in over plain HTTP from another computer
 - **HTTPS reverse proxy.** Set up the proxy as in the [README](../README.md#reverse-proxy-deployment-https--exposing-only-443) and set `ARTEX_PUBLIC_URL` to the address users open, for example `https://artex.example.com`. The certificate must be one the client trusts. With a private CA, start Claude Code with `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` and Codex with `CODEX_CA_CERTIFICATE=/path/to/ca.pem`.
 - **SSH tunnel.** Run `ssh -N -L 8787:127.0.0.1:8787 user@server` on the client's computer and connect to `http://localhost:8787/mcp`. The browser sign-in uses the same tunnel. `ARTEX_PUBLIC_URL` must be empty.
 
-`ARTEX_PUBLIC_URL` holds only a scheme and host, with a port if needed. While it is empty, ARTEX takes the address from each request, and it recognises HTTPS only from a proxy listed in `ARTEX_TRUSTED_PROXIES`.
+`ARTEX_PUBLIC_URL` holds only a scheme and host, with a port if needed. While it is empty, ARTEX takes the address from each request, and it recognises HTTPS only from a proxy listed in `ARTEX_TRUSTED_PROXIES`. Once it is set, ARTEX cannot tell a request from the proxy apart from one sent straight to its own port, so keep that port closed to the network.
 
 ### Connections
 
@@ -62,7 +62,7 @@ HTTP redirects are refused so the token cannot leak to another origin.
 
 ## Security boundaries
 
-- **No approval bypass**: target-gate and command-intercept approvals remain human-only in the ARTEX web UI and are not exposed as MCP tools. Findings cannot be deleted either.
+- **No approval bypass**: target-gate and command-intercept approvals remain human-only in the ARTEX web UI and are not exposed as MCP tools. A task created with `artex_create_task` has Turbo mode off, so its approval requests wait for a person. Findings cannot be deleted either.
 - **Separate tokens**: an OAuth access token works only on `/mcp`, and a console session token does not work there.
 - **Untrusted content**: findings, traffic and reports contain text from the tested targets. Keep the client's own confirmation for commands and edits on.
 - **Strict ID validation**: `task_id` and `finding_id` must be positive integers before constructing API paths.

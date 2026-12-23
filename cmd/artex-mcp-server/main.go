@@ -113,8 +113,7 @@ func main() {
 		os.Exit(1)
 	}
 	srv := mcptools.NewServer(client, &mcp.Implementation{Name: serverName, Version: serverVersion})
-	transport := &mcp.StdioTransport{MaxLineLength: maxRPCRequest}
-	if err := srv.Run(context.Background(), transport); err != nil {
+	if err := srv.Run(context.Background(), &lineTransport{in: os.Stdin, out: os.Stdout}); err != nil {
 		fmt.Fprintln(os.Stderr, serverName+":", client.sanitizeErr(err.Error()))
 		os.Exit(1)
 	}

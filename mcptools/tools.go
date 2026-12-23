@@ -2,8 +2,10 @@ package mcptools
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -90,7 +92,7 @@ func NewServer(api API, impl *mcp.Implementation) *mcp.Server {
 		func(noArgs) (request, error) { return get("/api/tasks"), nil })
 	add(s, api, "artex_get_task", "Get detailed metadata and status for a single ARTEX task.", readOnly, nil,
 		taskRequest(func(id string) string { return "/api/tasks/" + id }))
-	add(s, api, "artex_create_task", "Create a new ARTEX task with a target description, goal, and optional task_mode ('goal' or 'coverage') and coverage_profile ('web_api', 'auth_access', 'recon_surface').", action,
+	add(s, api, "artex_create_task", "Create a new ARTEX task with a target description, goal, and optional task_mode ('goal' or 'coverage') and coverage_profile ('web_api', 'auth_access', 'recon_surface'). Its approval requests wait for a person in the web UI.", action,
 		func(p map[string]*jsonschema.Schema) {
 			p["task_mode"].Enum = []any{"goal", "coverage"}
 			p["coverage_profile"].Enum = []any{"web_api", "auth_access", "recon_surface"}
@@ -127,13 +129,34 @@ func NewServer(api API, impl *mcp.Implementation) *mcp.Server {
 		taskRequest(func(id string) string { return "/api/tasks/" + id + "/coverage" }))
 	add(s, api, "artex_get_task_frontier", "Get the Active-SLAM coverage frontier report for a coverage-mode task.", readOnly,
 		func(p map[string]*jsonschema.Schema) {
-			p["limit"].Minimum, p["limit"].Maximum = new(1.0), new(200.0)
+			p["limit"].Minimum, p["limit"].Maximum = new(0.0), new(200.0)
 		}, taskFrontier)
 	add(s, api, "artex_get_task_egress", "Get the applied sandbox egress allowlist and recent proxy decisions for a task.", readOnly, nil,
 		taskRequest(func(id string) string { return "/api/tasks/" + id + "/egress" }))
 	add(s, api, "artex_get_task_report", "Get the structured vulnerability report for a task.", readOnly, nil,
 		taskRequest(func(id string) string { return "/api/report?task=" + id }))
 	return s
+}
+
+// decodeArgs checks raw against schema and decodes it. Clients that fill in
+// every argument send "" or null for the ones they leave out; both are dropped
+// first.
+func decodeArgs(raw json.RawMessage, schema *jsonschema.Resolved, in any) error {
+	args := map[string]any{}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &args); err != nil {
+			return errors.New("arguments must be a JSON object")
+		}
+	}
+	maps.DeleteFunc(args, func(_ string, v any) bool { return v == nil || v == "" })
+	if err := schema.Validate(args); err != nil {
+		return err
+	}
+	clean, err := json.Marshal(args)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(clean, in)
 }
 
 // add registers a tool whose input schema comes from In, adjusted by refine,
@@ -147,17 +170,31 @@ func add[In any](s *mcp.Server, api API, name, description string, hints *mcp.To
 	if refine != nil {
 		refine(schema.Properties)
 	}
-	tool := &mcp.Tool{Name: name, Description: description, InputSchema: schema, Annotations: hints}
-	mcp.AddTool(s, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		panic(fmt.Sprintf("mcptools: schema of %s: %v", name, err))
+	}
+	call := func(ctx context.Context, raw json.RawMessage) (string, error) {
+		var in In
+		if err := decodeArgs(raw, resolved, &in); err != nil {
+			return "", err
+		}
 		req, err := build(in)
 		if err != nil {
-			return nil, nil, err
+			return "", err
 		}
-		text, err := api.Do(ctx, req.method, req.path, req.body)
+		return api.Do(ctx, req.method, req.path, req.body)
+	}
+	tool := &mcp.Tool{Name: name, Description: description, InputSchema: schema, Annotations: hints}
+	s.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		res := &mcp.CallToolResult{}
+		text, err := call(ctx, req.Params.Arguments)
 		if err != nil {
-			return nil, nil, err
+			res.SetError(err)
+			return res, nil
 		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil, nil
+		res.Content = []mcp.Content{&mcp.TextContent{Text: text}}
+		return res, nil
 	})
 }
 
@@ -186,7 +223,7 @@ func createTask(a createTaskArgs) (request, error) {
 	if description == "" || goal == "" {
 		return request{}, errors.New("description and goal are required")
 	}
-	body := map[string]any{"name": strings.TrimSpace(a.Name), "description": description, "goal": goal}
+	body := map[string]any{"name": strings.TrimSpace(a.Name), "description": description, "goal": goal, "turbo": false}
 	if a.TaskMode != "" {
 		body["task_mode"] = a.TaskMode
 	}

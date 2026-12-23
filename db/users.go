@@ -234,6 +234,9 @@ func (d *DB) DisableUser(id int64) (ok bool, err error) {
 	if _, err := tx.Exec(`UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, id); err != nil {
 		return false, err
 	}
+	if _, err := tx.Exec(`UPDATE oauth_grants SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, id); err != nil {
+		return false, err
+	}
 	return true, tx.Commit()
 }
 

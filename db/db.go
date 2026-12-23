@@ -189,12 +189,12 @@ func createDatabaseSQL(name string) string {
 // Open connects, applies the schema (idempotent) and the embedded versioned
 // migrations, and seeds builtin rows.
 func Open(dsn string) (*DB, error) {
-	return openWithMigrations(dsn, migrationsFS())
+	return openWithSchema(dsn, migrationsFS(), forkSchemaSQL)
 }
 
-// openWithMigrations is Open with the migration set as a parameter, so tests
-// can pass an fstest.MapFS.
-func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
+// openWithSchema is Open with the migration set and the fork schema as
+// parameters: the fork schema needs every migration, and tests pass fewer.
+func openWithSchema(dsn string, migrations fs.FS, forkSchema string) (*DB, error) {
 	if err := ensureDatabase(dsn); err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
 		if err := applyMigrations(context.Background(), conn, migrations); err != nil {
 			return fmt.Errorf("apply migrations: %w", err)
 		}
-		if _, err := conn.ExecContext(context.Background(), forkSchemaSQL); err != nil {
+		if _, err := conn.ExecContext(context.Background(), forkSchema); err != nil {
 			return fmt.Errorf("apply fork schema: %w", err)
 		}
 		if err := d.seedBuiltins(); err != nil {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -83,14 +84,21 @@ func withMCPGrant(next mcp.MethodHandler) mcp.MethodHandler {
 // mcpAPI runs tool calls on the API routes of this process.
 type mcpAPI struct{ handler http.Handler }
 
-func (a mcpAPI) Do(ctx context.Context, method, path string, body any) (string, error) {
+func (a mcpAPI) Do(ctx context.Context, method, path string, body any) (text string, err error) {
+	// The SDK runs tool calls in goroutines of its own, outside the recovery of
+	// net/http, so a panic would end the process.
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("[mcp] panic in %s %s: %v\n%s", method, path, p, debug.Stack())
+			text, err = "", errors.New("internal error in ARTEX")
+		}
+	}()
 	grant, ok := ctx.Value(mcpGrantContextKey{}).(*db.OAuthGrant)
 	if !ok {
 		return "", errors.New("the call has no signed-in user")
 	}
 	payload := []byte{}
 	if body != nil {
-		var err error
 		if payload, err = json.Marshal(body); err != nil {
 			return "", err
 		}

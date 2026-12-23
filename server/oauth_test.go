@@ -571,3 +571,11 @@ func TestMCPRefusesCrossOriginPages(t *testing.T) {
 		t.Errorf("status %d, want 403", w.Code)
 	}
 }
+
+func TestMCPAPISurvivesPanic(t *testing.T) {
+	api := mcpAPI{http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("synthetic") })}
+	ctx := context.WithValue(t.Context(), mcpGrantContextKey{}, &db.OAuthGrant{})
+	if text, err := api.Do(ctx, "GET", "/api/health", nil); err == nil || text != "" || strings.Contains(err.Error(), "synthetic") {
+		t.Errorf("Do = %q, %v", text, err)
+	}
+}
