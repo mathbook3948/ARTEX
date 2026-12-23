@@ -191,11 +191,10 @@ func (d *DB) SetUserPassword(id int64, hash string) (ok bool, err error) {
 
 // DisableUser marks the user disabled and revokes all of its sessions and MCP
 // grants in the same transaction, so they stay ended if the user is enabled
-// again. Disabling a
-// disabled user keeps the first disabled_at. ok is false when the user does
-// not exist. The last enabled break-glass user is not disabled
-// (ErrLastBreakGlass). A server that caches session checks must drop its
-// cache after calling this.
+// again. Disabling a disabled user keeps the first disabled_at. ok is false
+// when the user does not exist. The last enabled break-glass user is not
+// disabled (ErrLastBreakGlass). A server that caches session checks must drop
+// its cache after calling this.
 func (d *DB) DisableUser(id int64) (ok bool, err error) {
 	tx, err := d.Begin()
 	if err != nil {
@@ -232,10 +231,7 @@ func (d *DB) DisableUser(id int64) (ok bool, err error) {
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return false, err
 	}
-	if _, err := tx.Exec(`UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, id); err != nil {
-		return false, err
-	}
-	if _, err := tx.Exec(`UPDATE oauth_grants SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, id); err != nil {
+	if err := revokeAccessOf(tx, id); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()

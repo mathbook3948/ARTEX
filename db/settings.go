@@ -127,7 +127,7 @@ func (d *DB) RotatePassword(userID int64, hash, versionKey string) (int64, error
 	if err != nil {
 		return 0, err
 	}
-	if err := revokeSessionsOf(tx, userID); err != nil {
+	if err := revokeAccessOf(tx, userID); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -172,7 +172,7 @@ WHERE lower(username)=lower($1) AND source='local' FOR UPDATE`, username).Scan(&
 	if version, err = bumpPasswordVersion(tx, versionKey); err != nil {
 		return 0, false, err
 	}
-	if err := revokeSessionsOf(tx, id); err != nil {
+	if err := revokeAccessOf(tx, id); err != nil {
 		return 0, false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -228,7 +228,7 @@ WHERE lower(username)=lower($1) AND source='local' FOR UPDATE`, username, hash).
 			if _, err := bumpPasswordVersion(tx, versionKey); err != nil {
 				return false, err
 			}
-			if err := revokeSessionsOf(tx, id); err != nil {
+			if err := revokeAccessOf(tx, id); err != nil {
 				return false, err
 			}
 			if _, err := tx.Exec(`INSERT INTO settings(key, value) VALUES ($1, '1')
@@ -254,10 +254,13 @@ RETURNING value`, versionKey).Scan(&raw); err != nil {
 	return strconv.ParseInt(raw, 10, 64)
 }
 
-// revokeSessionsOf revokes every active session of the user inside tx.
-func revokeSessionsOf(tx *sql.Tx, userID int64) error {
+// revokeAccessOf revokes every session and MCP grant of the user inside tx.
+func revokeAccessOf(tx *sql.Tx, userID int64) error {
 	if _, err := tx.Exec(`UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, userID); err != nil {
 		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE oauth_grants SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, userID); err != nil {
+		return fmt.Errorf("revoke MCP grants: %w", err)
 	}
 	return nil
 }
