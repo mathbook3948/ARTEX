@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -173,11 +174,14 @@ func TestConfinedFileToolsAsRoot(t *testing.T) {
 	if fi, err := os.Stat(f.secret); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("key file must be 0600: %v %v", fi, err)
 	}
-	if _, err := os.ReadFile("/proc/1/environ"); err != nil {
-		t.Fatalf("root must be able to read /proc/1/environ itself: %v", err)
+	environ := fmt.Sprintf("/proc/%d/environ", os.Getpid())
+	if runtime.GOOS == "linux" {
+		if _, err := os.ReadFile(environ); err != nil {
+			t.Fatalf("the process must be able to read its own environment: %v", err)
+		}
 	}
 	checkRefusals(t, f)
-	for _, p := range []string{"/proc/1/environ", "/proc/self/root/etc/shadow"} {
+	for _, p := range []string{environ, "/proc/1/environ", "/proc/self/root/etc/shadow"} {
 		if res := f.call(t, "Read", map[string]any{"file_path": p}); !refused(res) {
 			t.Errorf("Read %s was not refused: %s", p, res.Flatten())
 		}

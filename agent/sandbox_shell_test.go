@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -224,7 +225,7 @@ func TestSandboxShellEnforcesMaxSessionsCap(t *testing.T) {
 			if slices.Contains(req.Argv, "list-sessions") {
 				var lines []string
 				for i := 1; i <= sandboxShellMaxSessions; i++ {
-					lines = append(lines, "s"+string(rune('0'+i))+"\t0\tbash")
+					lines = append(lines, "s"+string(rune('0'+i))+" 0 bash")
 				}
 				return sandbox.ExecResponse{Stdout: strings.Join(lines, "\n")}, nil
 			}
@@ -264,7 +265,7 @@ func TestSandboxShellFullLifecycleUsesExactTargetsAndHexSend(t *testing.T) {
 				}
 				var lines []string
 				for sid := range sessions {
-					lines = append(lines, sid+"\t0\tpython3")
+					lines = append(lines, sid+" 0 python3")
 				}
 				return sandbox.ExecResponse{Stdout: strings.Join(lines, "\n")}, nil
 			case slices.Contains(req.Argv, "new-session"):
@@ -284,7 +285,7 @@ func TestSandboxShellFullLifecycleUsesExactTargetsAndHexSend(t *testing.T) {
 				if !strings.HasPrefix(req.Argv[6], "=") || !strings.HasSuffix(req.Argv[6], ":") {
 					t.Errorf("display-message must use exact pane target '=sid:', got %q", req.Argv[6])
 				}
-				return sandbox.ExecResponse{Stdout: "0\t"}, nil
+				return sandbox.ExecResponse{Stdout: "0 "}, nil
 			case req.Argv[3] == "send-keys":
 				if !strings.HasPrefix(req.Argv[5], "=") || !strings.HasSuffix(req.Argv[5], ":") {
 					t.Errorf("send-keys must use exact pane target '=sid:', got %q", req.Argv[5])
@@ -355,6 +356,16 @@ func TestSandboxShellFullLifecycleUsesExactTargetsAndHexSend(t *testing.T) {
 //  4. A command that exits immediately stays readable with running=false and
 //     its exact exit_code via remain-on-exit.
 func TestSandboxShellRealTmuxIntegration(t *testing.T) {
+	for _, locale := range []string{"C", "C.UTF-8"} {
+		t.Run(locale, func(t *testing.T) {
+			t.Setenv("LC_ALL", locale)
+			testSandboxShellRealTmux(t)
+		})
+	}
+}
+
+func testSandboxShellRealTmux(t *testing.T) {
+	t.Helper()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux not installed on this host")
 	}
@@ -428,6 +439,18 @@ func TestSandboxShellRealTmuxIntegration(t *testing.T) {
 		t.Fatalf("spawn s9001: %v", err)
 	}
 	_ = exec.Command("tmux", "-S", sock, "kill-session", "-t", "=s900").Run()
+
+	listed, err := listSandboxTmuxSessions(ctx, sock, tc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	running := map[string]bool{}
+	for _, s := range listed {
+		running[s.SessionID] = s.Running
+	}
+	if want := map[string]bool{imm.SessionID: false, catSess.SessionID: true, "s9001": true}; !maps.Equal(running, want) {
+		t.Fatalf("listed sessions (running) = %v, want %v", running, want)
+	}
 
 	if r, _ := sendTool.Call(ctx, json.RawMessage(`{"session_id":"s900","text":"SHOULD_NOT_HIT_S9001","submit":true,"wait":false}`), tc); !r.IsError {
 		t.Fatalf("stale session s900 wrote to s9001: %+v", r)

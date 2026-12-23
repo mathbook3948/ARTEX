@@ -350,12 +350,17 @@ func fileToolIsolationFailures(secrets []string) []string {
 	return failures
 }
 
+// isolationProbeBinary locates the binary bash starts as the probe. The executor has
+// to reach it, which it cannot in the 0700 directory go test builds in, so the root
+// tests point this at a copy.
+var isolationProbeBinary = os.Executable
+
 // runIsolationProbe starts the probe the way the agent's Bash starts: "bash" looked
 // up on PATH, where InstallBashShim put the shim that drops to the executor. bash
 // then execs this binary as the probe, which gets the spec on stdin.
 func runIsolationProbe(spec isolationProbeSpec) (isolationProbeReport, error) {
 	var rep isolationProbeReport
-	self, err := os.Executable()
+	self, err := isolationProbeBinary()
 	if err != nil {
 		return rep, err
 	}
