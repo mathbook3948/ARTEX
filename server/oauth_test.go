@@ -277,6 +277,10 @@ func TestOAuthRegisterRedirects(t *testing.T) {
 	if status, _ := f.register(); status != 400 {
 		t.Errorf("no redirect: %d", status)
 	}
+	status, out := f.register("https://editor.example.com/redirect", "http://127.0.0.1:33418/")
+	if uris, _ := out["redirect_uris"].([]any); status != 201 || len(uris) != 1 || uris[0] != "http://127.0.0.1:33418/" {
+		t.Errorf("mixed redirects: %d %v, want only the loopback one", status, out)
+	}
 }
 
 func TestOAuthAuthorizeChecks(t *testing.T) {

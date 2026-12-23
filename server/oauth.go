@@ -36,7 +36,7 @@ const (
 	oauthRefreshTTL = 30 * 24 * time.Hour
 
 	oauthClientAudience     = "artex-oauth-client"
-	oauthMaxRedirectURIs    = 5
+	oauthMaxRedirectURIs    = 10
 	oauthMaxRedirectURILen  = 512
 	oauthMaxClientNameBytes = 100
 )
@@ -214,22 +214,22 @@ func (s *Server) oauthRegister(w http.ResponseWriter, r *http.Request, _ string)
 		writeOAuthErr(w, http.StatusBadRequest, "invalid_client_metadata", "the body must be a JSON object")
 		return
 	}
-	if len(req.RedirectURIs) == 0 || len(req.RedirectURIs) > oauthMaxRedirectURIs {
-		writeOAuthErr(w, http.StatusBadRequest, "invalid_redirect_uri", fmt.Sprintf("1 to %d redirect_uris are required", oauthMaxRedirectURIs))
+	// Some clients also register an https page of their vendor. They still work
+	// without it, on their loopback address.
+	redirectURIs := slices.DeleteFunc(req.RedirectURIs, func(raw string) bool {
+		_, ok := parseLoopbackRedirect(raw)
+		return !ok
+	})
+	if len(redirectURIs) == 0 || len(redirectURIs) > oauthMaxRedirectURIs {
+		writeOAuthErr(w, http.StatusBadRequest, "invalid_redirect_uri", fmt.Sprintf("redirect_uris needs 1 to %d http:// addresses on localhost, 127.0.0.1 or [::1]", oauthMaxRedirectURIs))
 		return
-	}
-	for _, raw := range req.RedirectURIs {
-		if _, ok := parseLoopbackRedirect(raw); !ok {
-			writeOAuthErr(w, http.StatusBadRequest, "invalid_redirect_uri", "redirect_uris must be http:// addresses on localhost, 127.0.0.1 or [::1]")
-			return
-		}
 	}
 	name := strings.TrimSpace(plainLine(req.ClientName, oauthMaxClientNameBytes))
 	if name == "" {
 		name = "MCP client"
 	}
 	now := time.Now()
-	id, err := s.signOAuthClient(name, req.RedirectURIs, now)
+	id, err := s.signOAuthClient(name, redirectURIs, now)
 	if err != nil {
 		writeOAuthErr(w, http.StatusInternalServerError, "server_error", "could not register the client")
 		return
@@ -239,7 +239,7 @@ func (s *Server) oauthRegister(w http.ResponseWriter, r *http.Request, _ string)
 		"client_id":                  id,
 		"client_id_issued_at":        now.Unix(),
 		"client_name":                name,
-		"redirect_uris":              req.RedirectURIs,
+		"redirect_uris":              redirectURIs,
 		"grant_types":                []string{"authorization_code", "refresh_token"},
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",

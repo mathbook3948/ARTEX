@@ -838,8 +838,8 @@ func TestClaimLostEndsGateWait(t *testing.T) {
 	}
 }
 
-// A task's child keeps the task's Turbo mode; a chat has none, and its task
-// starts with Turbo on.
+// A task's child keeps the task's Turbo mode. A chat has none: its task starts
+// with Turbo on unless the chat is gated.
 func TestSpawnedTaskInheritsTurboFromCaller(t *testing.T) {
 	g := newGateServer(t)
 	on := true
@@ -852,6 +852,7 @@ func TestSpawnedTaskInheritsTurboFromCaller(t *testing.T) {
 		"Turbo task":  {turbo.targetScope(0), true},
 		"manual task": {manual.targetScope(0), false},
 		"chat":        {intercept.TargetScope{ConversationID: 1}, true},
+		"gated chat":  {intercept.TargetScope{ConversationID: 1, Enabled: func() bool { return true }}, false},
 	} {
 		in, _ := json.Marshal(map[string]any{"description": "spawned child", "goal": gateTestGoal})
 		res, err := g.s.toolSpawnTask().Call(intercept.WithTargetScope(t.Context(), tc.scope), in, nil)

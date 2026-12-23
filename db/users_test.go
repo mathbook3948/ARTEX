@@ -335,6 +335,10 @@ func TestUsersStore(t *testing.T) {
 VALUES ('carol-mcp', $1, 'c', 'c', 'r', 0, now() + interval '1 hour')`, carol.ID); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := d.Exec(`INSERT INTO oauth_codes (code_hash, user_id, client_id, client_name, redirect_uri, code_challenge, resource, password_version, expires_at)
+VALUES ('\x01', $1, 'c', 'c', 'u', 'x', 'r', 0, now() + interval '1 hour')`, carol.ID); err != nil {
+			t.Fatal(err)
+		}
 		if ok, err := d.DisableUser(carol.ID); !ok || err != nil {
 			t.Fatalf("DisableUser = %v, %v", ok, err)
 		}
@@ -348,6 +352,10 @@ VALUES ('carol-mcp', $1, 'c', 'c', 'r', 0, now() + interval '1 hour')`, carol.ID
 		var revoked bool
 		if err := d.QueryRow(`SELECT revoked_at IS NOT NULL FROM oauth_grants WHERE id='carol-mcp'`).Scan(&revoked); err != nil || !revoked {
 			t.Fatalf("MCP grant revoked = %v, %v; want true", revoked, err)
+		}
+		var codes int
+		if err := d.QueryRow(`SELECT count(*) FROM oauth_codes WHERE user_id=$1`, carol.ID).Scan(&codes); err != nil || codes != 0 {
+			t.Fatalf("MCP codes left = %d, %v; want 0", codes, err)
 		}
 		if ok, err := d.DisableUser(-1); ok || err != nil {
 			t.Fatalf("DisableUser(missing) = %v, %v", ok, err)

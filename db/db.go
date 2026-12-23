@@ -64,9 +64,9 @@ func isPostgresDeadlock(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "40P01"
 }
 
-func applySchemaWithRetry(ctx context.Context, execer schemaExecer, sleep func(time.Duration)) error {
+func applySchemaWithRetry(ctx context.Context, execer schemaExecer, schema string, sleep func(time.Duration)) error {
 	for attempt := 0; ; attempt++ {
-		if _, err := execer.ExecContext(ctx, schemaSQL); err != nil {
+		if _, err := execer.ExecContext(ctx, schema); err != nil {
 			if !isPostgresDeadlock(err) || attempt >= len(schemaDeadlockRetryDelays) {
 				return err
 			}
@@ -227,7 +227,7 @@ func openWithSchema(dsn string, migrations fs.FS, forkSchema string) (*DB, error
 	// Keep the dedicated lock connection checked out until both DDL and seeding
 	// finish so concurrent application instances cannot initialize out of order.
 	err = withSchemaMigrationLock(context.Background(), sqlDB, func(conn *sql.Conn) error {
-		if err := applySchemaWithRetry(context.Background(), conn, time.Sleep); err != nil {
+		if err := applySchemaWithRetry(context.Background(), conn, schemaSQL, time.Sleep); err != nil {
 			return fmt.Errorf("apply schema: %w", err)
 		}
 		// Runs on conn, the lock holder; it must not call EnsureLLM*Table,
@@ -235,7 +235,7 @@ func openWithSchema(dsn string, migrations fs.FS, forkSchema string) (*DB, error
 		if err := applyMigrations(context.Background(), conn, migrations); err != nil {
 			return fmt.Errorf("apply migrations: %w", err)
 		}
-		if _, err := conn.ExecContext(context.Background(), forkSchema); err != nil {
+		if err := applySchemaWithRetry(context.Background(), conn, forkSchema, time.Sleep); err != nil {
 			return fmt.Errorf("apply fork schema: %w", err)
 		}
 		if err := d.seedBuiltins(); err != nil {

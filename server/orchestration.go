@@ -352,8 +352,9 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			var gate *bool
 			var blockRules []db.TaskInterceptRuleInput
 			var callerID int64
-			// A child of a task keeps that task's Turbo mode, so a task whose
-			// approvals wait for a person cannot spawn one whose do not.
+			// A caller whose approvals wait for a person cannot spawn a task whose
+			// do not: a child of a task keeps that task's Turbo mode, and a gated
+			// conversation, which has no such mode, spawns with Turbo off.
 			turbo := true
 			if scope, ok := intercept.TargetScopeFromContext(ctx); ok {
 				if id, err := strconv.ParseInt(scope.TaskID, 10, 64); err == nil && id > 0 {
@@ -363,6 +364,7 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 				if scope.Enabled != nil && scope.Enabled() {
 					on := true
 					gate = &on
+					turbo = scope.Turbo != nil && scope.Turbo()
 					if callerID > 0 {
 						block, _, err := s.m.Assets().TaskInterceptRulesSplit(callerID)
 						if err != nil {
