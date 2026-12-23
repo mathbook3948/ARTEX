@@ -270,8 +270,9 @@ func (s *Server) toolListLLMProfiles() actool.CoreTool {
 }
 
 // spawnTurbo is the Turbo mode of a task spawned on ctx: that of the calling
-// task, or, in a chat a trigger opened, on only if every task that fired the
-// trigger has it on. In any other chat it is on unless the chat is gated.
+// task, or, in a run a trigger started, on only if every task that fired the
+// trigger has it on. In a chat a person writes in, also when they continue one
+// a trigger opened, it is on unless the chat is gated.
 func (s *Server) spawnTurbo(ctx context.Context) bool {
 	scope, _ := intercept.TargetScopeFromContext(ctx)
 	if scope.TaskID != "" {

@@ -261,11 +261,13 @@ func revokeAccessOf(tx *sql.Tx, userID int64) (sessions int64, err error) {
 	if err != nil {
 		return 0, fmt.Errorf("revoke sessions: %w", err)
 	}
-	if _, err := tx.Exec(`UPDATE oauth_grants SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, userID); err != nil {
-		return 0, fmt.Errorf("revoke MCP grants: %w", err)
-	}
+	// Codes first: this waits for an exchange in progress, whose grant the next
+	// statement then sees.
 	if _, err := tx.Exec(`DELETE FROM oauth_codes WHERE user_id=$1 AND grant_id IS NULL`, userID); err != nil {
 		return 0, fmt.Errorf("drop MCP codes: %w", err)
+	}
+	if _, err := tx.Exec(`UPDATE oauth_grants SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, userID); err != nil {
+		return 0, fmt.Errorf("revoke MCP grants: %w", err)
 	}
 	return res.RowsAffected()
 }

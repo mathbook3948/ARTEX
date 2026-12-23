@@ -44,6 +44,7 @@ type lineConn struct {
 
 	idle    *sync.Cond
 	pending map[jsonrpc.ID]struct{} // requests without a response
+	unsent  int                     // requests whose response has not been written
 	ended   bool
 }
 
@@ -107,13 +108,14 @@ func (c *lineConn) track(id jsonrpc.ID) bool {
 		return false
 	}
 	c.pending[id] = struct{}{}
+	c.unsent++
 	return true
 }
 
 func (c *lineConn) awaitResponses() {
 	c.idle.L.Lock()
 	defer c.idle.L.Unlock()
-	for len(c.pending) > 0 && !c.ended {
+	for c.unsent > 0 && !c.ended {
 		c.idle.Wait()
 	}
 }
@@ -123,13 +125,19 @@ func (c *lineConn) Write(_ context.Context, msg jsonrpc.Message) error {
 	if err != nil {
 		return err
 	}
-	err = c.writeLine(data)
-	if resp, isResponse := msg.(*jsonrpc.Response); isResponse {
-		c.idle.L.Lock()
-		delete(c.pending, resp.ID)
-		c.idle.L.Unlock()
-		c.idle.Broadcast()
+	resp, isResponse := msg.(*jsonrpc.Response)
+	if !isResponse {
+		return c.writeLine(data)
 	}
+	// The client may use the id again as soon as it reads the line.
+	c.idle.L.Lock()
+	delete(c.pending, resp.ID)
+	c.idle.L.Unlock()
+	err = c.writeLine(data)
+	c.idle.L.Lock()
+	c.unsent--
+	c.idle.L.Unlock()
+	c.idle.Broadcast()
 	return err
 }
 
