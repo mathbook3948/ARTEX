@@ -172,43 +172,62 @@ export default function TrafficPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadTick is an explicit manual-refetch trigger.
   React.useEffect(() => {
     let alive = true;
-    const load = () => {
-      api
-        .traffic(page, size, applied.host, filters.method, applied.query, {
-          body: applied.body,
-          path: applied.path,
-          status: filters.status,
-          rewritten: filters.rewritten,
-          respMin: applied.respMin,
-          respMax: applied.respMax,
-          since,
-          until,
-          sort: sort.field,
-          order: sort.direction,
-          company: companyId,
-        })
+    const abort = new AbortController();
+    const fetchAll = () => {
+      const list = api
+        .traffic(
+          page,
+          size,
+          applied.host,
+          filters.method,
+          applied.query,
+          {
+            body: applied.body,
+            path: applied.path,
+            status: filters.status,
+            rewritten: filters.rewritten,
+            respMin: applied.respMin,
+            respMax: applied.respMax,
+            since,
+            until,
+            sort: sort.field,
+            order: sort.direction,
+            company: companyId,
+          },
+          abort.signal,
+        )
         .then((r) => {
           if (alive) dispatch({ type: "trafficLoaded", traffic: r });
         })
         .catch(() => {
           // Keep the last successful snapshot during transient refresh failures.
         });
-      api
-        .trafficHosts()
+      const hosts = api
+        .trafficHosts(abort.signal)
         .then((r) => {
           if (alive) dispatch({ type: "hostsLoaded", hosts: r.hosts ?? [] });
         })
         .catch(() => {
           // Keep the last successful host list during transient refresh failures.
         });
+      return Promise.all([list, hosts]);
     };
-    load();
+    // One refresh at a time: a poll joins the one still running.
+    let running: Promise<unknown> | null = null;
+    const load = () => {
+      running ??= fetchAll().finally(() => {
+        running = null;
+      });
+      return running;
+    };
+    void load();
     const stopPolling = setVisibleInterval(() => {
       if (page !== 0) return; // only auto-refresh the newest page
-      load();
+      return load();
     }, 5000);
     return () => {
       alive = false;
+      abort.abort();
       stopPolling();
     };
   }, [
@@ -404,12 +423,12 @@ export default function TrafficPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">{t("Traffic")}</h1>
           <p className="text-muted-foreground text-sm">{t("Global recording proxy · all HTTP traffic")}</p>
         </div>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-4 text-sm">
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium",
@@ -421,8 +440,12 @@ export default function TrafficPage() {
             <RadioTowerIcon className="size-3.5" />
             {traffic?.enabled ? t("Recording") : t("Disabled")}
           </span>
-          {traffic?.proxy && <span className="font-mono text-xs text-muted-foreground">{traffic.proxy}</span>}
-          <span className="text-xs text-muted-foreground tabular-nums">
+          {traffic?.proxy && (
+            <span title={traffic.proxy} className="max-w-full truncate font-mono text-xs text-muted-foreground">
+              {traffic.proxy}
+            </span>
+          )}
+          <span className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
             {t("{count} records", { count: traffic?.count ?? 0 })}
           </span>
           <input

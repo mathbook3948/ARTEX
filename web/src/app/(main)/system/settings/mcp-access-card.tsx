@@ -1,7 +1,6 @@
 "use client";
 
-import * as React from "react";
-
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { PlugIcon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,40 +10,21 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatShortDateTime } from "@/lib/format";
-import type { MCPAccess } from "@/lib/types";
+import { queryKeys } from "@/lib/query/keys";
 
 import { HelpPopover } from "./help-popover";
 
 // MCPAccessCard shows how to connect Claude Code or Codex to this server and
 // disconnects the clients that are connected.
 export function MCPAccessCard() {
-  const [access, setAccess] = React.useState<MCPAccess | null>(null);
-  const [error, setError] = React.useState("");
-  const [removing, setRemoving] = React.useState("");
-
-  const load = React.useCallback(async () => {
-    try {
-      setAccess(await api.mcpAccess());
-      setError("");
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }, []);
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function disconnect(id: string) {
-    setRemoving(id);
-    try {
-      await api.mcpDisconnect(id);
-      toast.success(t("Disconnected"));
-    } catch (err) {
-      toast.error((err as Error).message);
-    }
-    await load();
-    setRemoving("");
-  }
+  const query = useQuery({ queryKey: queryKeys.mcpAccess(), queryFn: api.mcpAccess });
+  const access = query.data;
+  const disconnect = useMutation({
+    mutationFn: (id: string) => api.mcpDisconnect(id),
+    onSuccess: () => toast.success(t("Disconnected")),
+    onError: (err) => toast.error(err.message),
+    onSettled: () => query.refetch(),
+  });
 
   const commands = access?.url
     ? [`claude mcp add --transport http artex ${access.url}`, `codex mcp add artex --url ${access.url}`]
@@ -73,9 +53,9 @@ export function MCPAccessCard() {
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        {error && (
+        {query.isError && (
           <p role="alert" className="break-words text-destructive">
-            {error}
+            {query.error.message}
           </p>
         )}
         {access && !access.url && (
@@ -112,9 +92,9 @@ export function MCPAccessCard() {
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={removing !== ""}
+                  disabled={disconnect.isPending}
                   aria-label={t("Disconnect {client}", { client: grant.client_name })}
-                  onClick={() => disconnect(grant.id)}
+                  onClick={() => disconnect.mutate(grant.id)}
                 >
                   {t("Disconnect")}
                 </Button>

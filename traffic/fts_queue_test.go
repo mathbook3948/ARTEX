@@ -26,6 +26,32 @@ func TestBodySearchSeesJustRecordedExchange(t *testing.T) {
 	}
 }
 
+// A search does not wait for the indexer: with it stopped, every search path
+// still finds the queued exchange, folding case as the index does.
+func TestSearchReadsTextNotIndexedYet(t *testing.T) {
+	tr, _ := openTraffic(t)
+	if tr.ftsq == nil {
+		t.Skip("no full-text index in this build")
+	}
+	tr.ftsq.close()
+	tr.record(newFlow("app.example", "GET", "/a.js", nil, []byte("var KEY = 'Pending-Marker'; // CAFÉ")))
+	tr.record(newFlow("app.example", "GET", "/b.js", nil, []byte("nothing here")))
+	for _, term := range []string{"pending-marker", "PENDING-MARKER", "café"} {
+		for _, q := range []PageQuery{{Body: term}, {Query: term}} {
+			q.RespMin, q.RespMax = -1, -1
+			if rows, total, err := tr.Page(q, 0, 10); err != nil || total != 1 || len(rows) != 1 {
+				t.Errorf("Page(%+v) = %d rows, total %d, %v; want 1", q, len(rows), total, err)
+			}
+		}
+		if got, err := tr.query("", "", term, 0, 10); err != nil || len(got) != 1 {
+			t.Errorf("query(%q) = %d results, %v; want 1", term, len(got), err)
+		}
+	}
+	if _, ok, err := tr.ResponseContaining([]string{"Pending-Marker"}, 0, 1<<40); err != nil || !ok {
+		t.Errorf("ResponseContaining = %v, %v; want a match", ok, err)
+	}
+}
+
 // A queued entry whose exchange was deleted before the worker reached it is
 // dropped, so it cannot attach to a later exchange that reuses the rowid.
 func TestQueuedIndexSkipsDeletedExchange(t *testing.T) {
@@ -88,7 +114,7 @@ func BenchmarkRecordScript(b *testing.B) {
 		tr.record(f)
 		b.StopTimer()
 		if tr.ftsq != nil {
-			tr.ftsq.wait()
+			waitIndexed(b, tr)
 		}
 		b.StartTimer()
 	}
