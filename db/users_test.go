@@ -331,6 +331,10 @@ func TestUsersStore(t *testing.T) {
 		if _, err := d.CreateSession("carol-1", carol.ID, time.Now().Add(time.Hour), "", ""); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := d.Exec(`INSERT INTO oauth_grants (id, user_id, client_id, client_name, resource, password_version, expires_at)
+VALUES ('carol-mcp', $1, 'c', 'c', 'r', 0, now() + interval '1 hour')`, carol.ID); err != nil {
+			t.Fatal(err)
+		}
 		if ok, err := d.DisableUser(carol.ID); !ok || err != nil {
 			t.Fatalf("DisableUser = %v, %v", ok, err)
 		}
@@ -340,6 +344,10 @@ func TestUsersStore(t *testing.T) {
 		}
 		if s, _ := d.GetSession("carol-1"); s == nil || s.RevokedAt == nil {
 			t.Fatalf("session after disable = %+v, want revoked", s)
+		}
+		var revoked bool
+		if err := d.QueryRow(`SELECT revoked_at IS NOT NULL FROM oauth_grants WHERE id='carol-mcp'`).Scan(&revoked); err != nil || !revoked {
+			t.Fatalf("MCP grant revoked = %v, %v; want true", revoked, err)
 		}
 		if ok, err := d.DisableUser(-1); ok || err != nil {
 			t.Fatalf("DisableUser(missing) = %v, %v", ok, err)

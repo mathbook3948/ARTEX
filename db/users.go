@@ -189,8 +189,9 @@ func (d *DB) SetUserPassword(id int64, hash string) (ok bool, err error) {
 	return n > 0, err
 }
 
-// DisableUser marks the user disabled and revokes all of its sessions in the
-// same transaction, so a disabled user keeps no working session. Disabling a
+// DisableUser marks the user disabled and revokes all of its sessions and MCP
+// grants in the same transaction, so they stay ended if the user is enabled
+// again. Disabling a
 // disabled user keeps the first disabled_at. ok is false when the user does
 // not exist. The last enabled break-glass user is not disabled
 // (ErrLastBreakGlass). A server that caches session checks must drop its
