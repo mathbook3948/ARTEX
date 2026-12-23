@@ -350,12 +350,17 @@ func fileToolIsolationFailures(secrets []string) []string {
 	return failures
 }
 
+// isolationProbeBinary locates the binary bash starts as the probe. The executor has
+// to reach it, which it cannot in the 0700 directory go test builds in, so the root
+// tests point this at a copy.
+var isolationProbeBinary = os.Executable
+
 // runIsolationProbe starts the probe the way the agent's Bash starts: "bash" looked
 // up on PATH, where InstallBashShim put the shim that drops to the executor. bash
 // then execs this binary as the probe, which gets the spec on stdin.
 func runIsolationProbe(spec isolationProbeSpec) (isolationProbeReport, error) {
 	var rep isolationProbeReport
-	self, err := os.Executable()
+	self, err := isolationProbeBinary()
 	if err != nil {
 		return rep, err
 	}
@@ -453,9 +458,14 @@ func checkIsolationAsExecutor(spec isolationProbeSpec) []string {
 
 // connectWithoutPassword tries a session on the server's database with its user
 // and no password. nil means the database let the executor in.
-// The default sslmode (prefer) is kept: TLS first, then plain, as a client in the
-// agent's shell would try.
 func connectWithoutPassword(db *isolationProbeDB) error {
+	return connectWithPassword(db, "")
+}
+
+// connectWithPassword tries a session with exactly this password. The default
+// sslmode (prefer) is kept: TLS first, then plain, as a client in the agent's shell
+// would try.
+func connectWithPassword(db *isolationProbeDB, password string) error {
 	quote := strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace
 	dsn := fmt.Sprintf("host='%s' port=%d user='%s' dbname='%s' connect_timeout=5",
 		quote(db.Host), db.Port, quote(db.User), quote(db.Database))
@@ -463,7 +473,7 @@ func connectWithoutPassword(db *isolationProbeDB) error {
 	if err != nil {
 		return err
 	}
-	cfg.Password = "" // not even one from a password file in the executor's home
+	cfg.Password = password // never one from a password file in the executor's home
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	conn, err := pgx.ConnectConfig(ctx, cfg)

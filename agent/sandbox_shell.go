@@ -244,7 +244,7 @@ func hasSandboxTmuxSession(ctx context.Context, sock, sid string, tc *actool.Too
 
 func listSandboxTmuxSessions(ctx context.Context, sock string, tc *actool.ToolContext) ([]sandboxTmuxSession, error) {
 	resp, err := sandboxShellExec(ctx, []string{
-		"tmux", "-S", sock, "list-sessions", "-F", "#{session_name}\t#{pane_dead}\t#{pane_current_command}",
+		"tmux", "-S", sock, "list-sessions", "-F", "#{session_name} #{pane_dead} #{pane_current_command}",
 	}, tc, 5000)
 	if err != nil {
 		return nil, err
@@ -262,7 +262,7 @@ func listSandboxTmuxSessions(ctx context.Context, sock string, tc *actool.ToolCo
 		if line == "" {
 			continue
 		}
-		parts := strings.SplitN(line, "\t", 3)
+		parts := strings.SplitN(line, " ", 3)
 		sid := parts[0]
 		if !validSandboxSessionID(sid) {
 			continue
@@ -281,6 +281,8 @@ func listSandboxTmuxSessions(ctx context.Context, sock string, tc *actool.ToolCo
 	return out, nil
 }
 
+// The -F fields are separated by spaces: outside a UTF-8 locale tmux prints a tab
+// as "_", which would make every exited session look like a running one.
 func captureSandboxTmuxPane(ctx context.Context, sock, sid string, tc *actool.ToolContext, screen bool, maxLines, maxBytes int) (output string, running bool, exitCode *int, truncated bool, err error) {
 	exists, err := hasSandboxTmuxSession(ctx, sock, sid, tc)
 	if err != nil {
@@ -290,7 +292,7 @@ func captureSandboxTmuxPane(ctx context.Context, sock, sid string, tc *actool.To
 		return "", false, nil, false, fmt.Errorf("session not found: %s", sid)
 	}
 	stResp, err := sandboxShellExec(ctx, []string{
-		"tmux", "-S", sock, "display-message", "-p", "-t", exactPaneTarget(sid), "#{pane_dead}\t#{pane_dead_status}",
+		"tmux", "-S", sock, "display-message", "-p", "-t", exactPaneTarget(sid), "#{pane_dead} #{pane_dead_status}",
 	}, tc, 5000)
 	if err != nil {
 		return "", false, nil, false, err
@@ -298,7 +300,7 @@ func captureSandboxTmuxPane(ctx context.Context, sock, sid string, tc *actool.To
 	if stResp.ExitCode != 0 || strings.TrimSpace(stResp.Stdout) == "" {
 		return "", false, nil, false, fmt.Errorf("session not found: %s", sid)
 	}
-	parts := strings.SplitN(strings.TrimSpace(stResp.Stdout), "\t", 2)
+	parts := strings.SplitN(strings.TrimSpace(stResp.Stdout), " ", 2)
 	dead := len(parts) > 0 && parts[0] == "1"
 	running = !dead
 	if dead && len(parts) > 1 && parts[1] != "" {

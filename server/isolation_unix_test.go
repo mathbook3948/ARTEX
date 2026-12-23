@@ -3,6 +3,7 @@
 package server
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,11 +16,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
+
+	"github.com/Autumn-27/artex/db"
 )
 
-// fakeTrustPG is a PostgreSQL wire endpoint that lets any user in without a
-// password, like a server with trust authentication. It returns its address.
-func fakeTrustPG(t *testing.T) (host string, port uint16) {
+// fakePG is a PostgreSQL wire endpoint. It lets any user in without a password, like
+// a server with trust authentication, or refuses every session as one that asks for a
+// password does when it gets none. It returns its address.
+func fakePG(t *testing.T, trust bool) (host string, port uint16) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -47,6 +51,11 @@ func fakeTrustPG(t *testing.T) (host string, port uint16) {
 					break
 				}
 				if err != nil {
+					return
+				}
+				if !trust {
+					be.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: "28P01", Message: "password authentication failed"})
+					_ = be.Flush()
 					return
 				}
 				be.Send(&pgproto3.AuthenticationOk{})
@@ -88,7 +97,7 @@ func TestCheckIsolationReportsEachExposure(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("ARTEX_ISOLATION_CANARY", "canary")
-	host, port := fakeTrustPG(t)
+	host, port := fakePG(t, true)
 	failures := checkIsolationAsExecutor(isolationProbeSpec{
 		UID: 10001, GID: 10001, ServerPID: os.Getpid(),
 		Unreadable: []string{secret, filepath.Join(dir, "absent.key")},
@@ -147,24 +156,40 @@ func TestConnectWithoutPasswordRefused(t *testing.T) {
 	}
 }
 
-// Against the real test database: the server's user without its password is
-// refused by PostgreSQL's authentication (it asks for the password on TCP).
+// Against the real test database, whichever authentication it is set up with: a
+// session opens without the password exactly when the database does not check it,
+// which a session with a wrong password shows.
 func TestConnectWithoutPasswordRealPG(t *testing.T) {
 	dsn := os.Getenv("ARTEX_PG_DSN")
 	if dsn == "" {
 		t.Skip("ARTEX_PG_DSN not set")
 	}
+	pg, err := db.Open(dsn) // creates the package's database
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pg.Close()
 	spec := isolationSpec(ExecPrivilege{Enabled: true, UID: 10001, GID: 10001}, IsolationTargets{DSN: dsn})
 	if len(spec.DB) == 0 {
 		t.Fatal("no database in the spec")
 	}
-	for i := range spec.DB {
-		err := connectWithoutPassword(&spec.DB[i])
+	authRefused := func(err error) bool {
 		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || (pgErr.Code != "28P01" && pgErr.Code != "28000") {
-			t.Fatalf("connection without password to %s:%d: %v, want an authentication failure (28P01/28000)", spec.DB[i].Host, spec.DB[i].Port, err)
+		return errors.As(err, &pgErr) && (pgErr.Code == "28P01" || pgErr.Code == "28000")
+	}
+	for i := range spec.DB {
+		target := &spec.DB[i]
+		wrongErr := connectWithPassword(target, rand.Text())
+		if wrongErr != nil && !authRefused(wrongErr) {
+			t.Fatalf("connection with a wrong password to %s:%d: %v", target.Host, target.Port, wrongErr)
 		}
-		t.Logf("%s:%d refused as expected: SQLSTATE %s", spec.DB[i].Host, spec.DB[i].Port, pgErr.Code)
+		err := connectWithoutPassword(target)
+		if wrongErr == nil && err != nil {
+			t.Errorf("%s:%d takes any password, yet the probe did not report it: %v", target.Host, target.Port, err)
+		}
+		if wrongErr != nil && !authRefused(err) {
+			t.Errorf("connection without password to %s:%d: %v, want an authentication failure (28P01/28000)", target.Host, target.Port, err)
+		}
 	}
 }
 
