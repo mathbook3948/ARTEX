@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { takeLoginReturn } from "@/lib/login-return";
 
 import { initialSetupPageState, setupPageReducer } from "./_state/setup-page.reducer";
 
@@ -50,7 +51,7 @@ export default function SetupPage() {
     try {
       const { token } = await api.initPassword(password, setupToken.trim());
       auth.setToken(token);
-      router.replace("/function/tasks");
+      router.replace(takeLoginReturn());
     } catch (err) {
       dispatch({ type: "submitFailed", error: err instanceof Error ? err.message : t("Initialization failed") });
     } finally {

@@ -81,7 +81,7 @@ func TestUsersMigrationFreshInstall(t *testing.T) {
 func TestUsersMigrationUpgradeKeepsPasswordInSetting(t *testing.T) {
 	dsn, d := openScratch(t, "users_upgrade")
 	// Simulate a database from before 0029 that already has a password.
-	if _, err := d.Exec(`DROP TABLE user_sessions, user_identities, users`); err != nil {
+	if _, err := d.Exec(`DROP TABLE oauth_tokens, oauth_codes, oauth_grants, user_sessions, user_identities, users`); err != nil {
 		t.Fatal(err)
 	}
 	const hash = "$2a$10$abcdefghijklmnopqrstuuJ0123456789abcdefghijklmnopqrstu"
@@ -331,6 +331,14 @@ func TestUsersStore(t *testing.T) {
 		if _, err := d.CreateSession("carol-1", carol.ID, time.Now().Add(time.Hour), "", ""); err != nil {
 			t.Fatal(err)
 		}
+		if _, err := d.Exec(`INSERT INTO oauth_grants (id, user_id, client_id, client_name, resource, password_version, expires_at)
+VALUES ('carol-mcp', $1, 'c', 'c', 'r', 0, now() + interval '1 hour')`, carol.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.Exec(`INSERT INTO oauth_codes (code_hash, user_id, client_id, client_name, redirect_uri, code_challenge, resource, password_version, expires_at)
+VALUES ('\x01', $1, 'c', 'c', 'u', 'x', 'r', 0, now() + interval '1 hour')`, carol.ID); err != nil {
+			t.Fatal(err)
+		}
 		if ok, err := d.DisableUser(carol.ID); !ok || err != nil {
 			t.Fatalf("DisableUser = %v, %v", ok, err)
 		}
@@ -340,6 +348,14 @@ func TestUsersStore(t *testing.T) {
 		}
 		if s, _ := d.GetSession("carol-1"); s == nil || s.RevokedAt == nil {
 			t.Fatalf("session after disable = %+v, want revoked", s)
+		}
+		var revoked bool
+		if err := d.QueryRow(`SELECT revoked_at IS NOT NULL FROM oauth_grants WHERE id='carol-mcp'`).Scan(&revoked); err != nil || !revoked {
+			t.Fatalf("MCP grant revoked = %v, %v; want true", revoked, err)
+		}
+		var codes int
+		if err := d.QueryRow(`SELECT count(*) FROM oauth_codes WHERE user_id=$1`, carol.ID).Scan(&codes); err != nil || codes != 0 {
+			t.Fatalf("MCP codes left = %d, %v; want 0", codes, err)
 		}
 		if ok, err := d.DisableUser(-1); ok || err != nil {
 			t.Fatalf("DisableUser(missing) = %v, %v", ok, err)

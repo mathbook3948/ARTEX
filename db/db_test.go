@@ -25,7 +25,7 @@ func TestApplySchemaRetriesOnlyDeadlocks(t *testing.T) {
 			return nil, &pgconn.PgError{Code: "40P01", Message: "deadlock detected"}
 		}
 		return nil, nil
-	}), func(delay time.Duration) {
+	}), schemaSQL, func(delay time.Duration) {
 		delays = append(delays, delay)
 	})
 	if err != nil {
@@ -43,7 +43,7 @@ func TestApplySchemaRetriesOnlyDeadlocks(t *testing.T) {
 	err = applySchemaWithRetry(t.Context(), schemaExecFunc(func(context.Context, string, ...any) (sql.Result, error) {
 		nonRetryableAttempts++
 		return nil, nonRetryable
-	}), func(time.Duration) {
+	}), schemaSQL, func(time.Duration) {
 		t.Fatal("non-deadlock error must not be retried")
 	})
 	if !errors.Is(err, nonRetryable) || nonRetryableAttempts != 1 {

@@ -189,12 +189,12 @@ func (d *DB) SetUserPassword(id int64, hash string) (ok bool, err error) {
 	return n > 0, err
 }
 
-// DisableUser marks the user disabled and revokes all of its sessions in the
-// same transaction, so a disabled user keeps no working session. Disabling a
-// disabled user keeps the first disabled_at. ok is false when the user does
-// not exist. The last enabled break-glass user is not disabled
-// (ErrLastBreakGlass). A server that caches session checks must drop its
-// cache after calling this.
+// DisableUser marks the user disabled and revokes all of its sessions and MCP
+// grants in the same transaction, so they stay ended if the user is enabled
+// again. Disabling a disabled user keeps the first disabled_at. ok is false
+// when the user does not exist. The last enabled break-glass user is not
+// disabled (ErrLastBreakGlass). A server that caches session checks must drop
+// its cache after calling this.
 func (d *DB) DisableUser(id int64) (ok bool, err error) {
 	tx, err := d.Begin()
 	if err != nil {
@@ -231,7 +231,7 @@ func (d *DB) DisableUser(id int64) (ok bool, err error) {
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return false, err
 	}
-	if _, err := tx.Exec(`UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, id); err != nil {
+	if _, err := revokeAccessOf(tx, id); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
@@ -352,13 +352,18 @@ func (d *DB) RevokeSession(id string) (ok bool, err error) {
 }
 
 // RevokeUserSessions revokes every session of the user that is not revoked yet
-// and returns how many it revoked.
+// and returns how many it revoked. It ends the user's MCP grants too.
 func (d *DB) RevokeUserSessions(userID int64) (int64, error) {
-	res, err := d.Exec(`UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, userID)
+	tx, err := d.Begin()
 	if err != nil {
 		return 0, err
 	}
-	return res.RowsAffected()
+	defer tx.Rollback() //nolint:errcheck // no-op after Commit
+	n, err := revokeAccessOf(tx, userID)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
 }
 
 // DeleteExpiredSessions deletes the sessions that have expired by the

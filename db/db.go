@@ -10,6 +10,8 @@
 //   - A published migration is never edited: Open refuses to start when an
 //     applied migration's checksum no longer matches its file. Fix forward
 //     with a new migration instead.
+//   - Tables only this fork has go in fork_schema.sql (see its header), so
+//     their numbers never collide with upstream's migrations.
 package db
 
 import (
@@ -33,6 +35,9 @@ import (
 
 //go:embed schema.sql
 var schemaSQL string
+
+//go:embed fork_schema.sql
+var forkSchemaSQL string
 
 const schemaMigrationLockKey int64 = 7337741001
 
@@ -59,9 +64,9 @@ func isPostgresDeadlock(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "40P01"
 }
 
-func applySchemaWithRetry(ctx context.Context, execer schemaExecer, sleep func(time.Duration)) error {
+func applySchemaWithRetry(ctx context.Context, execer schemaExecer, schema string, sleep func(time.Duration)) error {
 	for attempt := 0; ; attempt++ {
-		if _, err := execer.ExecContext(ctx, schemaSQL); err != nil {
+		if _, err := execer.ExecContext(ctx, schema); err != nil {
 			if !isPostgresDeadlock(err) || attempt >= len(schemaDeadlockRetryDelays) {
 				return err
 			}
@@ -184,12 +189,12 @@ func createDatabaseSQL(name string) string {
 // Open connects, applies the schema (idempotent) and the embedded versioned
 // migrations, and seeds builtin rows.
 func Open(dsn string) (*DB, error) {
-	return openWithMigrations(dsn, migrationsFS())
+	return openWithSchema(dsn, migrationsFS(), forkSchemaSQL)
 }
 
-// openWithMigrations is Open with the migration set as a parameter, so tests
-// can pass an fstest.MapFS.
-func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
+// openWithSchema is Open with the migration set and the fork schema as
+// parameters: the fork schema needs every migration, and tests pass fewer.
+func openWithSchema(dsn string, migrations fs.FS, forkSchema string) (*DB, error) {
 	if err := ensureDatabase(dsn); err != nil {
 		return nil, err
 	}
@@ -222,13 +227,16 @@ func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
 	// Keep the dedicated lock connection checked out until both DDL and seeding
 	// finish so concurrent application instances cannot initialize out of order.
 	err = withSchemaMigrationLock(context.Background(), sqlDB, func(conn *sql.Conn) error {
-		if err := applySchemaWithRetry(context.Background(), conn, time.Sleep); err != nil {
+		if err := applySchemaWithRetry(context.Background(), conn, schemaSQL, time.Sleep); err != nil {
 			return fmt.Errorf("apply schema: %w", err)
 		}
 		// Runs on conn, the lock holder; it must not call EnsureLLM*Table,
 		// whose own lock request would wait on conn forever.
 		if err := applyMigrations(context.Background(), conn, migrations); err != nil {
 			return fmt.Errorf("apply migrations: %w", err)
+		}
+		if err := applySchemaWithRetry(context.Background(), conn, forkSchema, time.Sleep); err != nil {
+			return fmt.Errorf("apply fork schema: %w", err)
 		}
 		if err := d.seedBuiltins(); err != nil {
 			return fmt.Errorf("seed builtins: %w", err)

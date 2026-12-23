@@ -520,3 +520,9 @@ func TestLessonWithdrawnMigrationKeepsExistingEvidence(t *testing.T) {
 		}
 	}
 }
+
+// openWithMigrations opens dsn with only migrations, which need not be all of
+// them.
+func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
+	return openWithSchema(dsn, migrations, "")
+}

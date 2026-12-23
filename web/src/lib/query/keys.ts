@@ -2,6 +2,7 @@ export const queryKeys = {
   agents: () => ["agents"] as const,
   settings: () => ["settings"] as const,
   noiseStatus: () => ["noiseStatus"] as const,
+  mcpAccess: () => ["mcpAccess"] as const,
   mcpServers: () => ["mcpServers"] as const,
   mcpTools: (id: number) => ["mcpTools", id] as const,
   resourceVisibilityOf: (kind: string) => ["resourceVisibility", kind] as const,

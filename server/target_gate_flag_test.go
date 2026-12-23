@@ -837,3 +837,45 @@ func TestClaimLostEndsGateWait(t *testing.T) {
 		t.Fatalf("pins = %+v, %v; want one", pins, err)
 	}
 }
+
+// A task's child keeps the task's Turbo mode, also through a chat that a trigger
+// opened. Any other chat has none: its task starts with Turbo on unless the
+// chat is gated.
+func TestSpawnedTaskInheritsTurboFromCaller(t *testing.T) {
+	g := newGateServer(t)
+	on := true
+	turbo := g.newTask(t, db.TaskCreateOptions{TargetGate: &on, Turbo: true})
+	manual := g.newTask(t, db.TaskCreateOptions{TargetGate: &on})
+	for name, tc := range map[string]struct {
+		scope   intercept.TargetScope
+		sources []*Task
+		want    bool
+	}{
+		"Turbo task":                   {turbo.targetScope(0), nil, true},
+		"manual task":                  {manual.targetScope(0), nil, false},
+		"chat":                         {intercept.TargetScope{ConversationID: 1}, nil, true},
+		"gated chat":                   {intercept.TargetScope{ConversationID: 1, Enabled: func() bool { return true }}, nil, false},
+		"trigger chat of a Turbo task": {intercept.TargetScope{ConversationID: 1, Enabled: func() bool { return true }}, []*Task{turbo}, true},
+		"merged trigger chat":          {intercept.TargetScope{ConversationID: 1}, []*Task{turbo, manual}, false},
+	} {
+		in, _ := json.Marshal(map[string]any{"description": "spawned child", "goal": gateTestGoal})
+		var sources []int64
+		for _, task := range tc.sources {
+			sources = append(sources, taskRef(t, task).TaskID)
+		}
+		ctx := agent.WithSourceTasks(intercept.WithTargetScope(t.Context(), tc.scope), sources)
+		res, err := g.s.toolSpawnTask().Call(ctx, in, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strings.TrimPrefix(res.Flatten(), "task created: ")
+		child, ok := g.m.Task(id)
+		if !ok {
+			t.Fatalf("%s: %s", name, res.Flatten())
+		}
+		g.cleanupTask(t, id)
+		if got := child.turbo.Load(); got != tc.want {
+			t.Errorf("%s: Turbo of the child = %v, want %v", name, got, tc.want)
+		}
+	}
+}

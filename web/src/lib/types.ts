@@ -2057,3 +2057,16 @@ export interface InterceptPendingSummary {
   total: number;
   agents: { agent_name: string; count: number }[];
 }
+
+// GET /api/oauth/authorize: what the approval page shows, or where to go when
+// the request itself was wrong.
+export type OAuthAuthorizeInfo =
+  | { client_name: string; redirect_host: string; username: string }
+  | { redirect_to: string };
+
+// GET /api/oauth/grants. url is empty when the console is not open at an
+// address MCP clients can sign in at (HTTPS or localhost).
+export interface MCPAccess {
+  url: string;
+  grants: { id: string; client_name: string; created_at: string; last_used_at: string }[];
+}

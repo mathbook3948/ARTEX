@@ -71,10 +71,24 @@ func TestEveryRouteHasPermission(t *testing.T) {
 	}
 }
 
+// The root mux routes that do not go through Server.handle: /api/ and the web
+// UI, /mcp, which checks its own access tokens, and the public OAuth routes.
+var wantRootRoutes = []string{
+	"/api/",
+	"/",
+	"/mcp",
+	"GET /.well-known/oauth-protected-resource",
+	"GET /.well-known/oauth-protected-resource/mcp",
+	"GET /.well-known/oauth-authorization-server",
+	"/.well-known/",
+	"POST /oauth/register",
+	"POST /oauth/token",
+	"POST /oauth/revoke",
+}
+
 // No file in the package registers an API route without Server.handle. The
-// only allowed direct calls are the one inside handle and the two root mux
-// routes that split /api/ from the web UI: root.Handle("/api/", ...) and
-// root.HandleFunc("/", ...). Any other root route, such as
+// only allowed direct calls are the one inside handle and the root mux routes
+// in wantRootRoutes. Any other root route, such as
 // root.HandleFunc("GET /api/leak", ...), would skip requireAuth.
 func TestNoRawRouteRegistration(t *testing.T) {
 	files, err := filepath.Glob("*.go")
@@ -106,7 +120,7 @@ func TestNoRawRouteRegistration(t *testing.T) {
 			recv, _ := sel.X.(*ast.Ident)
 			switch {
 			case name == "routes.go" && recv != nil && recv.Name == "mux":
-			case name == "server.go" && recv != nil && recv.Name == "root" && rootRouteAllowed(sel.Sel.Name, call):
+			case name == "server.go" && recv != nil && recv.Name == "root" && rootRouteAllowed(call):
 			default:
 				t.Errorf("%s: raw %s call; register API routes with s.handle", fset.Position(call.Pos()), sel.Sel.Name)
 			}
@@ -115,9 +129,9 @@ func TestNoRawRouteRegistration(t *testing.T) {
 	}
 }
 
-// rootRouteAllowed reports whether a root mux call registers one of the two
-// allowed patterns.
-func rootRouteAllowed(method string, call *ast.CallExpr) bool {
+// rootRouteAllowed reports whether a root mux call registers one of
+// wantRootRoutes.
+func rootRouteAllowed(call *ast.CallExpr) bool {
 	if len(call.Args) == 0 {
 		return false
 	}
@@ -129,7 +143,7 @@ func rootRouteAllowed(method string, call *ast.CallExpr) bool {
 	if err != nil {
 		return false
 	}
-	return (method == "Handle" && pattern == "/api/") || (method == "HandleFunc" && pattern == "/")
+	return slices.Contains(wantRootRoutes, pattern)
 }
 
 // The real handler answers 401 without a session for every authenticated

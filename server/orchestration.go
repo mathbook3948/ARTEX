@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -268,6 +269,24 @@ func (s *Server) toolListLLMProfiles() actool.CoreTool {
 		})
 }
 
+// spawnTurbo is the Turbo mode of a task spawned on ctx: that of the calling
+// task, or, in a run a trigger started, on only if every task that fired the
+// trigger has it on. In a chat a person writes in, also when they continue one
+// a trigger opened, it is on unless the chat is gated.
+func (s *Server) spawnTurbo(ctx context.Context) bool {
+	scope, _ := intercept.TargetScopeFromContext(ctx)
+	if scope.TaskID != "" {
+		return scope.Turbo != nil && scope.Turbo()
+	}
+	if sources := agent.SourceTasksFrom(ctx); len(sources) > 0 {
+		return !slices.ContainsFunc(sources, func(id int64) bool {
+			t, ok := s.m.Task(strconv.FormatInt(id, 10))
+			return !ok || !t.turbo.Load()
+		})
+	}
+	return scope.Enabled == nil || !scope.Enabled()
+}
+
 func (s *Server) toolSpawnTask() actool.CoreTool {
 	return wrTool("spawn_task",
 		"Create a subtask and start its exploration engine; returns task_id. Use it to spin one piece of work (e.g. a challenge/a goal) off into an independent task. parent_ref is optional: set the parent task id of the current orchestration to link parent and child.",
@@ -352,6 +371,9 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			var gate *bool
 			var blockRules []db.TaskInterceptRuleInput
 			var callerID int64
+			// A caller whose approvals wait for a person cannot spawn a task whose
+			// do not (spawnTurbo).
+			turbo := s.spawnTurbo(ctx)
 			if scope, ok := intercept.TargetScopeFromContext(ctx); ok {
 				if id, err := strconv.ParseInt(scope.TaskID, 10, 64); err == nil && id > 0 {
 					callerID = id
@@ -380,7 +402,7 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 				PlanHeartbeatSeconds: a.PlanHeartbeatSeconds,
 				InterceptRules:       blockRules,
 				TargetGate:           gate,
-				Turbo:                true,
+				Turbo:                turbo,
 				TurboChangedBy:       "system",
 			})
 			if err != nil {

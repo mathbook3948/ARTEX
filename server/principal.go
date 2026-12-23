@@ -17,10 +17,14 @@ const (
 	// AuthLegacyToken is a token from a release before session rows. It has
 	// no session id, so logout cannot revoke it (legacyTokenOK).
 	AuthLegacyToken AuthMethod = "legacy_token"
+	// AuthOAuth is a tool call of an MCP client the user connected
+	// (mcp_endpoint.go). It has no session id.
+	AuthOAuth AuthMethod = "oauth"
 )
 
 // Principal is the authenticated caller of a request. principalForToken
-// builds it from the verified bearer token and its session row only: no
+// builds it from the verified bearer token and its session row only, and mcpAPI
+// from the verified OAuth grant of a tool call: no
 // header, query parameter or body field can set or change it. requireAuth
 // (or requirePerm, for an authenticated route under a path requireAuth
 // exempts) resolves it once per request and puts it in the request context;
@@ -75,6 +79,15 @@ func (s *Server) authenticate(r *http.Request) (Principal, error) {
 		return Principal{}, errNoToken
 	}
 	return s.principalForToken(tok)
+}
+
+// currentPrincipal is the principal already resolved for r, or the result of
+// authenticate for a route requireAuth exempts.
+func (s *Server) currentPrincipal(r *http.Request) (Principal, error) {
+	if p, ok := requestPrincipal(r); ok {
+		return p, nil
+	}
+	return s.authenticate(r)
 }
 
 // writeAuthError answers a failed authenticate: 401 without a valid session,
