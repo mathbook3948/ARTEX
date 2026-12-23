@@ -394,3 +394,96 @@ func TestRetestRecordsEquivalentNegativeControl(t *testing.T) {
 		t.Fatalf("negative control missing from stored evidence: %q", rows[0].Evidence)
 	}
 }
+
+func TestRetestRunsInSourceTaskTargetScope(t *testing.T) {
+	s, fid := newRetestServer(t)
+	pt, err := s.m.pg.CreateTaskWithOptions("retest scope source", "", db.TaskCreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.m.pg.DeleteTask(pt.ID) })
+	if _, err := s.m.pg.Exec("UPDATE findings SET task_id=$1 WHERE id=$2", pt.ID, fid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.m.pg.Exec("UPDATE tasks SET target_gate=true, turbo=true WHERE id=$1", pt.ID); err != nil {
+		t.Fatal(err)
+	}
+	ic := intercept.New(s.m.pg)
+	task := taskFromPG(pt, s.m.pg.Exploration(pt.ExplorationID), ic)
+	task.targetGate.Store(true)
+	task.turbo.Store(true)
+	s.m.tasks[task.ID] = task
+
+	var scope intercept.TargetScope
+	var res intercept.TargetResult
+	var askAllowed bool
+	var calls atomic.Int32
+	setRetestProvider(s, retestProvider{complete: func(ctx context.Context, req llm.CompletionRequest) (llm.Message, string, llm.Usage, error) {
+		if calls.Add(1) == 1 {
+			scope, _ = intercept.TargetScopeFromContext(ctx)
+			noWait := scope
+			noWait.WaitBound, noWait.Turbo = 0, nil
+			res = ic.RequestTargets(ctx, noWait, "Bash", json.RawMessage(`{"command":"curl https://retest-scope.example/"}`),
+				[]intercept.TargetRequest{{Host: "retest-scope.example", Port: 443, Kind: intercept.TargetDomain, Reason: "no_pin"}}, nil)
+			askAllowed = ic.HandleAsk(ctx, intercept.ConvIDFromContext(ctx), intercept.Decision{Action: "ask", Message: "model judge: ask"},
+				"Bash", json.RawMessage(`{"command":"curl -s https://retest-scope.example/"}`))
+			return retestToolReply("record_finding_retest_result", `{"verdict":"inconclusive","summary":"scope fixture","evidence":"read the target scope"}`)
+		}
+		return llm.Message{Role: llm.RoleAssistant, Content: []llm.ContentBlock{llm.TextBlock("done")}}, "end_turn", llm.Usage{}, nil
+	}})
+	r := launchSandboxRetest(t, s, fid)
+	waitRetestIdle(t, s)
+
+	if scope.TaskID != task.ID || scope.ConversationID != 0 {
+		t.Fatalf("retest scope = task %q conversation %d, want task %s", scope.TaskID, scope.ConversationID, task.ID)
+	}
+	if scope.Enabled == nil || !scope.Enabled() || scope.Turbo == nil || !scope.Turbo() {
+		t.Fatal("the source task's live gate flag and Turbo mode were not used")
+	}
+	if scope.WaitBound != intercept.DefaultTargetWaitBound {
+		t.Fatalf("wait bound = %s", scope.WaitBound)
+	}
+	if res.Code != intercept.TargetApprovalPending || res.PendingID == 0 {
+		t.Fatalf("target request = %+v", res)
+	}
+	t.Cleanup(func() { _, _ = s.m.pg.Exec("DELETE FROM intercept_pending WHERE id=$1", res.PendingID) })
+	row, err := s.m.pg.GetInterceptPending(res.PendingID)
+	if err != nil || row == nil {
+		t.Fatalf("pending row: %v %v", row, err)
+	}
+	if row.TaskID == nil || *row.TaskID != task.ID || row.AgentName != db.FindingRetestAgentKey {
+		t.Fatalf("the approval request is not the task's: task=%v agent=%q", row.TaskID, row.AgentName)
+	}
+	if !askAllowed {
+		t.Fatal("a command approval of the retest was not accepted by the source task's Turbo mode")
+	}
+	acts, _, err := s.m.pg.ConvActivityList(*r.ConversationID, 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := false
+	for _, a := range acts {
+		card = card || a.Kind == "intercept_request" && strings.Contains(a.Summary, "retest-scope.example")
+	}
+	if !card {
+		t.Fatal("the approval card was not written to the retest conversation")
+	}
+}
+
+func TestRetestWithoutLiveSourceTaskKeepsConversationScope(t *testing.T) {
+	s, fid := newRetestServer(t)
+	var scope intercept.TargetScope
+	var calls atomic.Int32
+	setRetestProvider(s, retestProvider{complete: func(ctx context.Context, req llm.CompletionRequest) (llm.Message, string, llm.Usage, error) {
+		if calls.Add(1) == 1 {
+			scope, _ = intercept.TargetScopeFromContext(ctx)
+			return retestToolReply("record_finding_retest_result", `{"verdict":"inconclusive","summary":"scope fixture","evidence":"read the target scope"}`)
+		}
+		return llm.Message{Role: llm.RoleAssistant, Content: []llm.ContentBlock{llm.TextBlock("done")}}, "end_turn", llm.Usage{}, nil
+	}})
+	r := launchSandboxRetest(t, s, fid)
+	waitRetestIdle(t, s)
+	if r.ConversationID == nil || scope.TaskID != "" || scope.ConversationID != *r.ConversationID {
+		t.Fatalf("retest scope = task %q conversation %d", scope.TaskID, scope.ConversationID)
+	}
+}

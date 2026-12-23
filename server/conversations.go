@@ -602,12 +602,7 @@ func (s *Server) runConversationTurn(ctx context.Context, cancel context.CancelC
 			log.Printf("[conv %d] append activity failed: %v", c.ID, err)
 		}
 	}
-	// Approval scope of this turn's tool calls for the target gate (chat and retester).
-	// The conversation's opt-in flag is the one read when the turn started: a
-	// switch through the API applies from the next turn.
-	gate := c.TargetGate
-	gctx := intercept.WithTargetScope(ctx, intercept.TargetScope{ConversationID: c.ID, Enabled: func() bool { return gate },
-		WaitBound: intercept.DefaultTargetWaitBound, Interceptor: s.m.interceptor})
+	gctx := s.conversationTargetScope(ctx, c, emit)
 	// On a manual stop ctx is cancelled; Chat already emits a clean "stopped by the user"
 	// step, so skip the raw-error entry — only surface genuine failures.
 	if _, err := ca.Chat(gctx, c.AgentKey, sessionID, msg, maxTurns, maxDuration, webSearch, emit); err != nil {
@@ -620,6 +615,49 @@ func (s *Server) runConversationTurn(ctx context.Context, cancel context.CancelC
 		finishStatus, finishReason = "completed", ""
 	}
 	_ = pg.TouchConversation(c.ID)
+}
+
+// conversationTargetScope attaches the approval scope of a turn's tool calls
+// for the target gate. A retest re-checks a finding of its source task, so it
+// runs in that task's scope: the task's pins, grants, block rules and Turbo
+// mode apply, an approval it raises is the task's, and the request card is
+// written to the retest conversation. Any other conversation, and a retest
+// whose source task is gone, is its own scope, with the opt-in flag read when
+// the turn started: a switch through the API applies from the next turn.
+func (s *Server) conversationTargetScope(ctx context.Context, c *db.Conversation, emit func(db.Activity)) context.Context {
+	if t := s.retestSourceTask(ctx, c); t != nil {
+		ctx = intercept.WithTaskContext(ctx, t.ID, c.AgentKey, emit)
+		return intercept.WithTargetScope(ctx, t.targetScope(intercept.DefaultTargetWaitBound))
+	}
+	gate := c.TargetGate
+	return intercept.WithTargetScope(ctx, intercept.TargetScope{ConversationID: c.ID, Enabled: func() bool { return gate },
+		WaitBound: intercept.DefaultTargetWaitBound, Interceptor: s.m.interceptor})
+}
+
+// retestSourceTask returns the task whose finding the retest conversation
+// re-checks, nil when c is no retest or the finding has no live task.
+func (s *Server) retestSourceTask(ctx context.Context, c *db.Conversation) *Task {
+	if c.AgentKey != db.FindingRetestAgentKey {
+		return nil
+	}
+	r, err := s.m.pg.FindingRetestForConversation(ctx, c.ID)
+	if err != nil {
+		log.Printf("[conv %d] load retest for target scope: %v", c.ID, err)
+		return nil
+	}
+	if r == nil {
+		return nil
+	}
+	f, err := s.m.pg.GetFinding(r.FindingID)
+	if err != nil {
+		log.Printf("[conv %d] load retest finding for target scope: %v", c.ID, err)
+		return nil
+	}
+	if f == nil || f.TaskID == nil {
+		return nil
+	}
+	t, _ := s.m.Task(strconv.FormatInt(*f.TaskID, 10))
+	return t
 }
 
 // triggerBehavior is an agent's cached P3 trigger post-processing policy (see the
