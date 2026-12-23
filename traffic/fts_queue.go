@@ -1,9 +1,13 @@
 package traffic
 
 import (
+	"database/sql/driver"
+	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
-	"time"
+
+	"modernc.org/sqlite"
 )
 
 // ftsPendingSchema holds index text that is committed with its exchange but not
@@ -14,10 +18,24 @@ const ftsPendingSchema = `CREATE TABLE IF NOT EXISTS ex_fts_pending (
   content TEXT NOT NULL
 );`
 
-// ftsWaitLimit bounds how long a search waits for the indexer, e.g. while a
-// backlog left by a crash is being indexed after start. Past it the search runs
-// on what is indexed so far.
-const ftsWaitLimit = 30 * time.Second
+// containsFoldFunc is the SQL function searching text that is not indexed yet. It
+// folds case beyond ASCII, as the trigram index does and LIKE does not.
+const containsFoldFunc = "artex_contains_fold"
+
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction(containsFoldFunc, 2, containsFold)
+}
+
+// containsFold reports whether args[0] contains args[1], which is already lower
+// case.
+func containsFold(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	text, ok := args[0].(string)
+	term, ok2 := args[1].(string)
+	if !ok || !ok2 {
+		return nil, fmt.Errorf("%s: want two text arguments, got %T and %T", containsFoldFunc, args[0], args[1])
+	}
+	return strings.Contains(strings.ToLower(text), term), nil
+}
 
 type ftsJob struct {
 	rowid int64
@@ -27,15 +45,13 @@ type ftsJob struct {
 // ftsQueue writes the full-text index on one background goroutine. Trigram
 // indexing is almost all of the cost of recording a large text body, and the
 // proxy records before it replies, so inline indexing held the client for it.
-// The text waits in ex_fts_pending, so jobs are only (rowid, id). ftsFilter
-// calls wait, so a search still sees every exchange recorded before it.
+// The text waits in ex_fts_pending, so jobs are only (rowid, id), and
+// ftsFilter searches it there too, so a search sees every recorded exchange.
 type ftsQueue struct {
 	t      *Traffic
 	mu     sync.Mutex
 	cond   *sync.Cond
 	jobs   []ftsJob
-	queued int64
-	done   int64
 	closed bool
 	exited chan struct{}
 }
@@ -77,33 +93,7 @@ func (q *ftsQueue) add(j ftsJob) {
 		return // still in ex_fts_pending; the next Open indexes it
 	}
 	q.jobs = append(q.jobs, j)
-	q.queued++
 	q.cond.Broadcast()
-}
-
-// wait returns once every job queued before the call has been indexed, the
-// queue is closed, or ftsWaitLimit has passed.
-func (q *ftsQueue) wait() {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	target := q.queued
-	if q.done >= target {
-		return
-	}
-	expired := false
-	timer := time.AfterFunc(ftsWaitLimit, func() {
-		q.mu.Lock()
-		expired = true
-		q.cond.Broadcast()
-		q.mu.Unlock()
-	})
-	defer timer.Stop()
-	for q.done < target && !q.closed && !expired {
-		q.cond.Wait()
-	}
-	if expired {
-		slog.Warn("[traffic] search ran before the full-text index caught up", "pending", target-q.done)
-	}
 }
 
 // close stops the worker after the entry it is writing. Queued entries stay in
@@ -132,11 +122,6 @@ func (q *ftsQueue) run() {
 		q.mu.Unlock()
 
 		q.index(j)
-
-		q.mu.Lock()
-		q.done++
-		q.cond.Broadcast()
-		q.mu.Unlock()
 	}
 }
 

@@ -427,7 +427,7 @@ func TestTrafficArchiveRestoreIndexesSpilledGzipText(t *testing.T) {
 	f := newFlow(host, "GET", "/", nil, compressed.Bytes(), withRespType("text/plain"))
 	f.Response.Header.Set("Content-Encoding", "gzip")
 	src.record(f)
-	src.ftsq.wait()
+	waitIndexed(t, src)
 	rows, total, err := src.Page(PageQuery{Body: string(marker), RespMin: -1, RespMax: -1}, 0, 10)
 	if err != nil || total != 1 || len(rows) != 1 {
 		t.Fatalf("recorded gzip body search = (%d rows, total %d, %v), want (1, 1, nil)", len(rows), total, err)

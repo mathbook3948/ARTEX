@@ -172,43 +172,62 @@ export default function TrafficPage() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloadTick is an explicit manual-refetch trigger.
   React.useEffect(() => {
     let alive = true;
-    const load = () => {
-      api
-        .traffic(page, size, applied.host, filters.method, applied.query, {
-          body: applied.body,
-          path: applied.path,
-          status: filters.status,
-          rewritten: filters.rewritten,
-          respMin: applied.respMin,
-          respMax: applied.respMax,
-          since,
-          until,
-          sort: sort.field,
-          order: sort.direction,
-          company: companyId,
-        })
+    const abort = new AbortController();
+    const fetchAll = () => {
+      const list = api
+        .traffic(
+          page,
+          size,
+          applied.host,
+          filters.method,
+          applied.query,
+          {
+            body: applied.body,
+            path: applied.path,
+            status: filters.status,
+            rewritten: filters.rewritten,
+            respMin: applied.respMin,
+            respMax: applied.respMax,
+            since,
+            until,
+            sort: sort.field,
+            order: sort.direction,
+            company: companyId,
+          },
+          abort.signal,
+        )
         .then((r) => {
           if (alive) dispatch({ type: "trafficLoaded", traffic: r });
         })
         .catch(() => {
           // Keep the last successful snapshot during transient refresh failures.
         });
-      api
-        .trafficHosts()
+      const hosts = api
+        .trafficHosts(abort.signal)
         .then((r) => {
           if (alive) dispatch({ type: "hostsLoaded", hosts: r.hosts ?? [] });
         })
         .catch(() => {
           // Keep the last successful host list during transient refresh failures.
         });
+      return Promise.all([list, hosts]);
     };
-    load();
+    // One refresh at a time: a poll joins the one still running.
+    let running: Promise<unknown> | null = null;
+    const load = () => {
+      running ??= fetchAll().finally(() => {
+        running = null;
+      });
+      return running;
+    };
+    void load();
     const stopPolling = setVisibleInterval(() => {
       if (page !== 0) return; // only auto-refresh the newest page
-      load();
+      return load();
     }, 5000);
     return () => {
       alive = false;
+      abort.abort();
       stopPolling();
     };
   }, [

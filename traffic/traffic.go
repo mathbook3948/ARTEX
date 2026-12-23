@@ -56,13 +56,19 @@ CREATE TABLE IF NOT EXISTS exchanges (
   path         TEXT,
   task_id      TEXT NOT NULL DEFAULT ''
 );
--- Replaces idx_ex_host(host): host lists skip the ts sort and Hosts() reads only the index.
-CREATE INDEX IF NOT EXISTS idx_ex_host_ts ON exchanges(host, ts);
+-- Host lists skip the ts sort, and picking the newest rows of a host reads only the index.
+CREATE INDEX IF NOT EXISTS idx_ex_host_ts_id ON exchanges(host, ts, id);
+DROP INDEX IF EXISTS idx_ex_host_ts;
 CREATE INDEX IF NOT EXISTS idx_ex_host_lower_ts ON exchanges(lower(host), ts);
 DROP INDEX IF EXISTS idx_ex_host;
 CREATE INDEX IF NOT EXISTS idx_ex_tmpl ON exchanges(host, url_template);
 CREATE INDEX IF NOT EXISTS idx_ex_ts   ON exchanges(ts);
-CREATE INDEX IF NOT EXISTS idx_ex_status ON exchanges(status);
+-- Status and method filters list newest first, so each index ends in ts. The
+-- class filter ("4xx") needs status/100: a status range cannot come out in ts order.
+CREATE INDEX IF NOT EXISTS idx_ex_status_ts ON exchanges(status, ts);
+DROP INDEX IF EXISTS idx_ex_status;
+CREATE INDEX IF NOT EXISTS idx_ex_status_class_ts ON exchanges(status/100, ts);
+CREATE INDEX IF NOT EXISTS idx_ex_method_ts ON exchanges(method, ts);
 CREATE INDEX IF NOT EXISTS idx_ex_resp   ON exchanges(resp_len);
 
 CREATE TABLE IF NOT EXISTS exchange_bodies (
@@ -498,6 +504,9 @@ func (t *Traffic) initIndex() error {
 	if err := ensureExchangeRewritesHookColumns(ctx, conn); err != nil {
 		return err
 	}
+	if err := ensureHostStats(ctx, conn); err != nil {
+		return err
+	}
 	if _, err := conn.ExecContext(ctx, ftsSchema); err != nil {
 		slog.Warn("[traffic] full-text index unavailable; body search will be disabled", "err", err)
 		return nil
@@ -910,6 +919,10 @@ func (t *Traffic) writeViews(rq requestView, rs responseView, lines []rewrite.Tr
 	// exchange it replaces must not stay attached to this one.
 	if _, err := tx.Exec(`DELETE FROM exchange_rewrites WHERE exchange_id=?`, id); err != nil {
 		fail("clearing rewrite trace", err)
+		return nil
+	}
+	if err := uncountReplaced(tx, id); err != nil {
+		fail("updating host count", err)
 		return nil
 	}
 	// path stays empty for db-resident exchanges; a non-empty path marks a legacy
@@ -1403,13 +1416,13 @@ func (t *Traffic) ResponseContaining(lines []string, fromTS, toTS int64) (id str
 		return "", false, nil
 	}
 	for _, line := range lines {
-		cond, arg, hasFTS := t.ftsFilter(line)
+		cond, fargs, hasFTS := t.ftsFilter(line)
 		if !hasFTS {
 			return "", false, nil
 		}
 		rows, qerr := t.db.Query(`SELECT id FROM exchanges
 WHERE ts>=? AND ts<=? AND `+cond+`
-ORDER BY ts DESC LIMIT 8`, fromTS, toTS, arg)
+ORDER BY ts DESC LIMIT 8`, append([]any{fromTS, toTS}, fargs...)...)
 		if qerr != nil {
 			return "", false, qerr
 		}
@@ -1503,19 +1516,20 @@ func (t *Traffic) decodedResponse(id string) (head string, body []byte, ok bool)
 	return respHead, dec, true
 }
 
-// ftsFilter builds the SQL condition restricting rows to those whose indexed
-// text matches term. ok is false when full-text search cannot serve the term —
+// ftsFilter builds the SQL condition restricting rows to those whose recorded
+// text matches term: the full-text index, plus the text still waiting for the
+// indexer. Both are read in one statement, so an entry the indexer moves between
+// them is never missed, and a search never waits for the backlog. ok is false when full-text search cannot serve the term —
 // no FTS index on this build, or fewer than three characters, which the trigram
 // tokenizer cannot match — leaving callers to fall back to metadata matching.
-func (t *Traffic) ftsFilter(term string) (cond string, arg any, ok bool) {
+func (t *Traffic) ftsFilter(term string) (cond string, args []any, ok bool) {
 	term = strings.TrimSpace(term)
 	if !t.fts || utf8.RuneCountInString(term) < minTrigram {
 		return "", nil, false
 	}
-	if t.ftsq != nil {
-		t.ftsq.wait()
-	}
-	return `rowid IN (SELECT rowid FROM ex_fts WHERE ex_fts MATCH ?)`, ftsQuote(term), true
+	return `rowid IN (SELECT rowid FROM ex_fts WHERE ex_fts MATCH ?
+UNION ALL SELECT p.rowid FROM ex_fts_pending p JOIN exchanges e ON e.rowid=p.rowid AND e.id=p.id
+WHERE ` + containsFoldFunc + `(p.content, ?))`, []any{ftsQuote(term), strings.ToLower(term)}, true
 }
 
 // ftsQuote wraps a term as an FTS5 string literal so that punctuation and query
@@ -1580,8 +1594,7 @@ func statusFilter(s string) (cond string, args []any, ok bool) {
 		return "", nil, false
 	}
 	if len(s) == 3 && s[0] >= '1' && s[0] <= '5' && s[1] == 'x' && s[2] == 'x' {
-		base := int(s[0]-'0') * 100
-		return "status>=? AND status<?", []any{base, base + 100}, true
+		return "status/100=?", []any{int(s[0] - '0')}, true
 	}
 	if n, err := strconv.Atoi(s); err == nil {
 		return "status=?", []any{n}, true
@@ -1648,8 +1661,8 @@ func (t *Traffic) pageWhere(f PageQuery) (where string, args []any) {
 		const meta = "host LIKE ? OR url LIKE ? OR url_template LIKE ? OR method LIKE ? OR content_type LIKE ? OR CAST(status AS TEXT) LIKE ?"
 		// Metadata match OR full-text match: one search box, widest recall. Terms
 		// too short for trigram silently fall back to metadata only.
-		if cond, arg, ok := t.ftsFilter(s); ok {
-			add("(("+meta+") OR "+cond+")", like, like, like, like, like, like, arg)
+		if cond, fargs, ok := t.ftsFilter(s); ok {
+			add("(("+meta+") OR "+cond+")", append([]any{like, like, like, like, like, like}, fargs...)...)
 		} else {
 			add("("+meta+")", like, like, like, like, like, like)
 		}
@@ -1659,8 +1672,8 @@ func (t *Traffic) pageWhere(f PageQuery) (where string, args []any) {
 	// term too short for the trigram tokenizer cannot be served and is skipped
 	// rather than guessed at — the UI hints at the three-character minimum.
 	if b := strings.TrimSpace(f.Body); b != "" {
-		if cond, arg, ok := t.ftsFilter(b); ok {
-			add(cond, arg)
+		if cond, fargs, ok := t.ftsFilter(b); ok {
+			add(cond, fargs...)
 		}
 	}
 	return where, args
@@ -1674,6 +1687,11 @@ func (t *Traffic) pageWhere(f PageQuery) (where string, args []any) {
 // Also returns the total number of rows matching the filter (for the UI's
 // pagination). Bodies are never included in the rows.
 func (t *Traffic) Page(f PageQuery, page, size int) (rows []ExchangeMeta, total int, err error) {
+	return t.PageContext(context.Background(), f, page, size)
+}
+
+// PageContext is Page, stopping the query when ctx ends.
+func (t *Traffic) PageContext(ctx context.Context, f PageQuery, page, size int) (rows []ExchangeMeta, total int, err error) {
 	if size <= 0 || size > 500 {
 		size = 100
 	}
@@ -1681,7 +1699,13 @@ func (t *Traffic) Page(f PageQuery, page, size int) (rows []ExchangeMeta, total 
 		page = 0
 	}
 	where, args := t.pageWhere(f)
-	if err = t.db.QueryRow(`SELECT COUNT(*) FROM exchanges`+where, args...).Scan(&total); err != nil {
+	hostWhere, _ := t.pageWhere(PageQuery{Host: f.Host, Hosts: f.Hosts, MatchNone: f.MatchNone, RespMin: -1, RespMax: -1})
+	hostOnly := where == hostWhere
+	count := `SELECT COUNT(*) FROM exchanges` + where
+	if hostOnly {
+		count = `SELECT COALESCE(SUM(n),0) FROM host_stats` + where
+	}
+	if err = t.db.QueryRowContext(ctx, count, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	col := sortColumns[strings.ToLower(strings.TrimSpace(f.Sort))]
@@ -1697,7 +1721,17 @@ func (t *Traffic) Page(f PageQuery, page, size int) (rows []ExchangeMeta, total 
 	sel := `SELECT id,ts,host,method,url_template,url,status,content_type,resp_len,path,task_id,` + rewrittenExistsSQL + ` FROM exchanges` +
 		where + ` ORDER BY ` + col + ` ` + dir + `, id DESC LIMIT ? OFFSET ?`
 	qargs := append(append([]any{}, args...), size, page*size)
-	rs, err := t.db.Query(sel, qargs...)
+	if hostOnly && where != "" && col == "ts" {
+		// The page can only hold rows among the first (page+1)*size of each host, so
+		// take those from the host index instead of sorting every row of every host.
+		sel = `SELECT e.id,e.ts,e.host,e.method,e.url_template,e.url,e.status,e.content_type,e.resp_len,e.path,e.task_id,` +
+			`EXISTS(SELECT 1 FROM exchange_rewrites r WHERE r.exchange_id=e.id AND r.outcome='applied')` +
+			` FROM (SELECT host FROM host_stats` + where + `) s CROSS JOIN exchanges e ON e.rowid IN (
+SELECT x.rowid FROM exchanges x WHERE x.host=s.host ORDER BY x.ts ` + dir + `, x.id DESC LIMIT ?)
+ORDER BY e.ts ` + dir + `, e.id DESC LIMIT ? OFFSET ?`
+		qargs = append(append([]any{}, args...), (page+1)*size, size, page*size)
+	}
+	rs, err := t.db.QueryContext(ctx, sel, qargs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1779,8 +1813,11 @@ type HostCount struct {
 
 // Hosts returns distinct recorded hosts with exchange counts, most recent
 // activity first — powers the page's target picker.
-func (t *Traffic) Hosts() ([]HostCount, error) {
-	rows, err := t.db.Query(`SELECT host, COUNT(*) AS n, MAX(ts) AS last FROM exchanges GROUP BY host ORDER BY last DESC`)
+func (t *Traffic) Hosts() ([]HostCount, error) { return t.HostsContext(context.Background()) }
+
+// HostsContext is Hosts, stopping the query when ctx ends.
+func (t *Traffic) HostsContext(ctx context.Context) ([]HostCount, error) {
+	rows, err := t.db.QueryContext(ctx, `SELECT host, n FROM host_stats ORDER BY last DESC, host`)
 	if err != nil {
 		return nil, err
 	}
@@ -1788,8 +1825,7 @@ func (t *Traffic) Hosts() ([]HostCount, error) {
 	var out []HostCount
 	for rows.Next() {
 		var h HostCount
-		var last int64
-		if err := rows.Scan(&h.Host, &h.Count, &last); err != nil {
+		if err := rows.Scan(&h.Host, &h.Count); err != nil {
 			return nil, err
 		}
 		out = append(out, h)
@@ -1800,7 +1836,7 @@ func (t *Traffic) Hosts() ([]HostCount, error) {
 // Count returns total recorded exchanges.
 func (t *Traffic) Count() (int, error) {
 	var n int
-	err := t.db.QueryRow(`SELECT COUNT(*) FROM exchanges`).Scan(&n)
+	err := t.db.QueryRow(`SELECT COALESCE(SUM(n),0) FROM host_stats`).Scan(&n)
 	return n, err
 }
 
@@ -2786,7 +2822,7 @@ func (t *Traffic) query(host, contains, bodyContains string, page, limit int) ([
 		args = append(args, "%"+contains+"%", "%"+contains+"%")
 	}
 	if b := strings.TrimSpace(bodyContains); b != "" {
-		cond, arg, ok := t.ftsFilter(b)
+		cond, fargs, ok := t.ftsFilter(b)
 		if !ok {
 			if !t.fts {
 				return nil, fmt.Errorf("the current instance has no full-text index; body search is unavailable")
@@ -2794,7 +2830,7 @@ func (t *Traffic) query(host, contains, bodyContains string, page, limit int) ([
 			return nil, fmt.Errorf("body search keyword needs at least %d characters (currently %d)", minTrigram, utf8.RuneCountInString(b))
 		}
 		q += ` AND ` + cond
-		args = append(args, arg)
+		args = append(args, fargs...)
 	}
 	q += ` ORDER BY ts DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, page*limit)
