@@ -116,18 +116,28 @@ func TestStdioAnswersEveryLine(t *testing.T) {
 		`{"jsonrpc":"2.0","id":2,"method":"ping"}`,
 		`{"jsonrpc":"2.0","id":3,"method":"no/such"}`,
 		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"artex_health","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"ping"}`,
 	}, "\n")
-	var out bytes.Buffer
-	srv := mcptools.NewServer(api, &mcp.Implementation{Name: serverName, Version: serverVersion})
-	if err := srv.Run(t.Context(), &lineTransport{in: strings.NewReader(in), out: &out}); err != nil {
+	serve := func(in string) (string, error) {
+		var out bytes.Buffer
+		srv := mcptools.NewServer(api, &mcp.Implementation{Name: serverName, Version: serverVersion})
+		err := srv.Run(t.Context(), &lineTransport{in: strings.NewReader(in), out: &out})
+		return out.String(), err
+	}
+	out, err := serve(in)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"id":1,"result"`, `"id":null,"error":{"code":-32700`, `"id":2,"result"`, `"id":3,"error"`, `"id":4,"result"`} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("no %s in:\n%s", want, out.String())
+	for _, want := range []string{`"id":1,"result"`, `"id":null,"error":{"code":-32700`, `"id":2,"result"`, `"id":3,"error"`, `"id":4,"result"`, `"code":-32600`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %s in:\n%s", want, out)
 		}
 	}
-	if n := strings.Count(out.String(), "\n"); n != 5 {
-		t.Errorf("%d lines, want 5:\n%s", n, out.String())
+	if n := strings.Count(out, "\n"); n != 6 {
+		t.Errorf("%d lines, want 6:\n%s", n, out)
+	}
+	out, err = serve(in + "\n" + strings.Repeat("x", maxRPCRequest+1))
+	if err == nil || !strings.Contains(out, `"id":4,"result"`) {
+		t.Errorf("oversized last line: %v\n%s", err, out)
 	}
 }
