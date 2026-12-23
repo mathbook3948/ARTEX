@@ -62,7 +62,7 @@ HTTP redirects are refused so the token cannot leak to another origin.
 
 ## Security boundaries
 
-- **No approval bypass**: target-gate and command-intercept approvals remain human-only in the ARTEX web UI and are not exposed as MCP tools. A task created with `artex_create_task` has the target gate on and Turbo mode off, so its approval requests wait for a person. A retest uses the settings of the finding's task, including Turbo mode if a person turned it on there; once that task is deleted, a retest runs without the target gate. Findings cannot be deleted either.
+- **No approval bypass**: target-gate and command-intercept approvals remain human-only in the ARTEX web UI and are not exposed as MCP tools. A task created with `artex_create_task` has the target gate on and Turbo mode off, so its approval requests wait for a person, or for the model judge if you turned that on under command interception. A retest uses the settings of the finding's task, including Turbo mode if a person turned it on there; once that task is deleted, a retest runs without the target gate. Findings cannot be deleted either.
 - **Separate tokens**: an OAuth access token works only on `/mcp`, and a console session token does not work there.
 - **Untrusted content**: findings, traffic and reports contain text from the tested targets. Keep the client's own confirmation for commands and edits on.
 - **Strict ID validation**: `task_id` and `finding_id` must be positive integers before constructing API paths.

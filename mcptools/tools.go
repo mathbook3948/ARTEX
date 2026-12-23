@@ -92,7 +92,7 @@ func NewServer(api API, impl *mcp.Implementation) *mcp.Server {
 		func(noArgs) (request, error) { return get("/api/tasks"), nil })
 	add(s, api, "artex_get_task", "Get detailed metadata and status for a single ARTEX task.", readOnly, nil,
 		taskRequest(func(id string) string { return "/api/tasks/" + id }))
-	add(s, api, "artex_create_task", "Create a new ARTEX task with a target description, goal, and optional task_mode ('goal' or 'coverage') and coverage_profile ('web_api', 'auth_access', 'recon_surface'). Its targets and commands wait for approval by a person in the web UI.", action,
+	add(s, api, "artex_create_task", "Create a new ARTEX task with a target description, goal, and optional task_mode ('goal' or 'coverage') and coverage_profile ('web_api', 'auth_access', 'recon_surface'). Its approval requests are answered in the ARTEX web UI, never through these tools.", action,
 		func(p map[string]*jsonschema.Schema) {
 			p["task_mode"].Enum = []any{"goal", "coverage"}
 			p["coverage_profile"].Enum = []any{"web_api", "auth_access", "recon_surface"}
