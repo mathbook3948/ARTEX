@@ -51,7 +51,7 @@ func (s *Server) verifyMCPToken(resource string) auth.TokenVerifier {
 		if s.m == nil || s.m.pg == nil {
 			return nil, errors.New(errDataSourceUnavailable)
 		}
-		grant, expires, err := s.m.pg.OAuthGrantByAccessToken(hashOAuthSecret(token), resource, s.passwordVersionKey())
+		grant, expires, err := s.m.pg.OAuthGrantByAccessToken(s.hashOAuthSecret(token), resource, s.passwordVersionKey())
 		if errors.Is(err, db.ErrOAuthInvalidGrant) {
 			return nil, auth.ErrInvalidToken
 		}

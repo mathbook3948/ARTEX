@@ -23,8 +23,9 @@ CREATE TABLE IF NOT EXISTS oauth_grants (
 );
 CREATE INDEX IF NOT EXISTS idx_oauth_grants_user ON oauth_grants (user_id);
 
--- Codes and tokens are stored as SHA-256 hashes only. grant_id is set once a
--- code has been exchanged; a second use revokes that grant.
+-- Codes and tokens are stored only as HMAC-SHA-256 under a key derived from
+-- jwt.key. grant_id is set once a code has been exchanged; a second use revokes
+-- that grant.
 CREATE TABLE IF NOT EXISTS oauth_codes (
     code_hash        BYTEA PRIMARY KEY,
     user_id          BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

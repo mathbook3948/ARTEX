@@ -159,11 +159,14 @@ type oauthClient struct {
 	jwt.RegisteredClaims
 }
 
-func (s *Server) oauthClientKey() []byte {
+// oauthKey derives the key for one purpose from the session signing key.
+func (s *Server) oauthKey(purpose string) []byte {
 	mac := hmac.New(sha256.New, s.jwtKey)
-	mac.Write([]byte("artex oauth client v1"))
+	mac.Write([]byte(purpose))
 	return mac.Sum(nil)
 }
+
+func (s *Server) oauthClientKey() []byte { return s.oauthKey("artex oauth client v1") }
 
 func (s *Server) signOAuthClient(name string, redirectURIs []string, now time.Time) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, oauthClient{
@@ -385,7 +388,7 @@ func (s *Server) oauthAuthorizeDecide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := requestPrincipal(r)
-	code, hash := newOAuthSecret()
+	code, hash := s.newOAuthSecret()
 	err := pg.CreateOAuthCode(hash, db.OAuthCode{
 		ClientID: a.clientID, ClientName: a.client.Name, RedirectURI: a.redirectURI,
 		CodeChallenge: a.challenge, Resource: a.issuer + mcpPath,
@@ -405,16 +408,19 @@ func (s *Server) oauthAuthorizeDecide(w http.ResponseWriter, r *http.Request) {
 
 // newOAuthSecret returns a random 256-bit code or token and the hash stored
 // for it.
-func newOAuthSecret() (secret string, hash []byte) {
+func (s *Server) newOAuthSecret() (secret string, hash []byte) {
 	buf := make([]byte, 32)
 	_, _ = rand.Read(buf)
 	secret = base64.RawURLEncoding.EncodeToString(buf)
-	return secret, hashOAuthSecret(secret)
+	return secret, s.hashOAuthSecret(secret)
 }
 
-func hashOAuthSecret(secret string) []byte {
-	sum := sha256.Sum256([]byte(secret))
-	return sum[:]
+// hashOAuthSecret is keyed, so replacing jwt.key ends every token even when the
+// database is not touched (scripts/rotate-secrets.sh --files-only).
+func (s *Server) hashOAuthSecret(secret string) []byte {
+	mac := hmac.New(sha256.New, s.oauthKey("artex oauth token v1"))
+	mac.Write([]byte(secret))
+	return mac.Sum(nil)
 }
 
 func oauthStoreError(err error) { log.Printf("[oauth] store: %v", err) }
@@ -446,22 +452,23 @@ func (s *Server) oauthToken(w http.ResponseWriter, r *http.Request, origin strin
 		writeOAuthErr(w, 400, "invalid_target", "resource must be "+origin+mcpPath)
 		return
 	}
-	access, accessHash := newOAuthSecret()
-	refresh, refreshHash := newOAuthSecret()
+	access, accessHash := s.newOAuthSecret()
+	refresh, refreshHash := s.newOAuthSecret()
 	pair := db.OAuthTokenPair{Access: accessHash, Refresh: refreshHash, AccessTTL: oauthAccessTTL, RefreshTTL: oauthRefreshTTL}
 	var err error
 	switch form.Get("grant_type") {
 	case "authorization_code":
 		verifier := form.Get("code_verifier")
-		grantID, _ := newOAuthSecret()
-		err = store.ExchangeOAuthCode(hashOAuthSecret(form.Get("code")), func(c db.OAuthCode) bool {
-			challenge := base64.RawURLEncoding.EncodeToString(hashOAuthSecret(verifier))
+		grantID, _ := s.newOAuthSecret()
+		err = store.ExchangeOAuthCode(s.hashOAuthSecret(form.Get("code")), func(c db.OAuthCode) bool {
+			sum := sha256.Sum256([]byte(verifier))
+			challenge := base64.RawURLEncoding.EncodeToString(sum[:])
 			return c.ClientID == form.Get("client_id") && c.RedirectURI == form.Get("redirect_uri") &&
 				c.Resource == origin+mcpPath && validPKCEValue(verifier) &&
 				subtle.ConstantTimeCompare([]byte(challenge), []byte(c.CodeChallenge)) == 1
 		}, grantID, pair, s.passwordVersionKey())
 	case "refresh_token":
-		err = store.RefreshOAuthToken(hashOAuthSecret(form.Get("refresh_token")), form.Get("client_id"), origin+mcpPath, pair, s.passwordVersionKey())
+		err = store.RefreshOAuthToken(s.hashOAuthSecret(form.Get("refresh_token")), form.Get("client_id"), origin+mcpPath, pair, s.passwordVersionKey())
 	default:
 		writeOAuthErr(w, 400, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token")
 		return
@@ -491,7 +498,7 @@ func (s *Server) oauthRevoke(w http.ResponseWriter, r *http.Request, _ string) {
 		return
 	}
 	// RFC 7009: an unknown token is answered like a revoked one.
-	if _, err := store.RevokeOAuthToken(hashOAuthSecret(form.Get("token")), form.Get("client_id")); err != nil {
+	if _, err := store.RevokeOAuthToken(s.hashOAuthSecret(form.Get("token")), form.Get("client_id")); err != nil {
 		oauthStoreError(err)
 		writeOAuthErr(w, 503, "temporarily_unavailable", errDataSourceUnavailable)
 		return

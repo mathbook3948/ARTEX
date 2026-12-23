@@ -364,7 +364,7 @@ func TestOAuthCodeExchange(t *testing.T) {
 		t.Errorf("mcp call after a replayed code: %d, want 401", got)
 	}
 	expired := f.code(id)
-	if _, err := f.s.m.pg.Exec(`UPDATE oauth_codes SET expires_at=now() WHERE code_hash=$1`, hashOAuthSecret(expired)); err != nil {
+	if _, err := f.s.m.pg.Exec(`UPDATE oauth_codes SET expires_at=now() WHERE code_hash=$1`, f.s.hashOAuthSecret(expired)); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := f.token(exchangeForm(id, expired)); status != 400 {
@@ -474,6 +474,21 @@ func TestOAuthGrantEnds(t *testing.T) {
 				t.Errorf("listed grants: %v, %v", grants, err)
 			}
 		})
+	}
+}
+
+func TestOAuthSigningKeyEndsTokens(t *testing.T) {
+	f := newOAuthFixture(t)
+	id, access, refresh := f.connect()
+	f.s.jwtKey = []byte("another synthetic signing key")
+	if got := f.mcpStatus(access); got != 401 {
+		t.Errorf("access token: %d, want 401", got)
+	}
+	if status, out := f.token(refreshForm(id, refresh)); status != 401 || out["error"] != "invalid_client" {
+		t.Errorf("refresh token: %d %v", status, out)
+	}
+	if status, out := f.token(refreshForm(f.clientID(), refresh)); status != 400 || out["error"] != "invalid_grant" {
+		t.Errorf("refresh token, new client_id: %d %v", status, out)
 	}
 }
 
