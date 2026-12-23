@@ -32,7 +32,7 @@ ARTEX refuses the endpoint and its sign-in over plain HTTP from another computer
 - **HTTPS reverse proxy.** Set up the proxy as in the [README](../README.md#reverse-proxy-deployment-https--exposing-only-443) and set `ARTEX_PUBLIC_URL` to the address users open, for example `https://artex.example.com`. The certificate must be one the client trusts. With a private CA, start Claude Code with `NODE_EXTRA_CA_CERTS=/path/to/ca.pem` and Codex with `CODEX_CA_CERTIFICATE=/path/to/ca.pem`.
 - **SSH tunnel.** Run `ssh -N -L 8787:127.0.0.1:8787 user@server` on the client's computer and connect to `http://localhost:8787/mcp`. The browser sign-in uses the same tunnel. `ARTEX_PUBLIC_URL` must be empty.
 
-`ARTEX_PUBLIC_URL` holds only a scheme and host, with a port if needed. While it is empty, ARTEX takes the address from each request, and it recognises HTTPS only from a proxy listed in `ARTEX_TRUSTED_PROXIES`. Once it is set, ARTEX cannot tell a request from the proxy apart from one sent straight to its own port, so keep that port closed to the network.
+`ARTEX_PUBLIC_URL` holds only a scheme and host, with a port if needed. While it is empty, ARTEX takes the address from each request, and it recognises HTTPS only from a proxy listed in `ARTEX_TRUSTED_PROXIES`. Any proxy in front of ARTEX must then pass the original `Host` header on, because a request for `localhost` counts as local. Once it is set, ARTEX cannot tell a request from the proxy apart from one sent straight to its own port, so keep that port closed to the network.
 
 ### Connections
 

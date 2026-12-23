@@ -68,8 +68,9 @@ func scanOAuthGrant(row interface{ Scan(...any) error }, extra ...any) (*OAuthGr
 func seconds(d time.Duration) int64 { return int64(d / time.Second) }
 
 // CreateOAuthCode stores a code approved in session sessionID. The session and
-// the password version are read in the same statement as the insert, so a
-// concurrent sign-out or password change cannot leave a usable code behind.
+// the password version are read in the same statement as the insert, and the
+// session row stays locked until the code is stored, so a concurrent sign-out
+// or password change cannot leave a usable code behind.
 // ErrOAuthInvalidGrant: the session is no longer active.
 func (d *DB) CreateOAuthCode(hash []byte, c OAuthCode, sessionID, versionKey string, ttl time.Duration) error {
 	if err := d.deleteExpiredOAuth(); err != nil {
@@ -79,7 +80,8 @@ func (d *DB) CreateOAuthCode(hash []byte, c OAuthCode, sessionID, versionKey str
 	(code_hash, user_id, client_id, client_name, redirect_uri, code_challenge, resource, password_version, expires_at)
 SELECT $2, u.id, $3, $4, $5, $6, $7, `+oauthPasswordVersion+`, now() + $8 * interval '1 second'
 FROM user_sessions s JOIN users u ON u.id = s.user_id
-WHERE s.id=$9 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.disabled_at IS NULL`,
+WHERE s.id=$9 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.disabled_at IS NULL
+FOR SHARE OF s`,
 		versionKey, hash, c.ClientID, c.ClientName, c.RedirectURI, c.CodeChallenge, c.Resource, seconds(ttl), sessionID)
 	if err != nil {
 		return err
