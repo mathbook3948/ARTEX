@@ -26,6 +26,7 @@ import (
 	"github.com/Autumn-27/artex/config"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/egress"
+	"github.com/Autumn-27/artex/internal/builtinskills"
 	"github.com/Autumn-27/artex/internal/vedascatalog"
 	"github.com/Autumn-27/artex/sandbox"
 	"github.com/Autumn-27/artex/server"
@@ -211,6 +212,7 @@ func run() int {
 	if abs, e := filepath.Abs(skillDir); e == nil {
 		skillDir = abs
 	}
+	syncBuiltinSkills(skillDir)
 	// JWT signing key directory (also holds secret.key, see server.NewManager).
 	keyDir := config.KeyDir()
 	// Proxies whose X-Forwarded-For the login rate limit reads; empty trusts none.
@@ -509,4 +511,26 @@ func envDuration(name string, def time.Duration) time.Duration {
 		return time.Duration(secs) * time.Second
 	}
 	return def
+}
+
+// syncBuiltinSkills updates the shipped skills in a skill directory that outlives
+// the image. Only deployments that keep one set ARTEX_BUILTIN_SKILL_DIR
+// (docker-compose.desktop.yml). It runs before the isolation self-test, which
+// checks the permissions of what it wrote. A failure leaves the old skills usable,
+// so it does not stop the start.
+func syncBuiltinSkills(skillDir string) {
+	builtin := strings.TrimSpace(os.Getenv("ARTEX_BUILTIN_SKILL_DIR"))
+	if builtin == "" {
+		return
+	}
+	res, err := builtinskills.Sync(builtin, skillDir)
+	if err != nil {
+		slog.Error("[skills] built-in skills not fully updated", "err", err)
+	}
+	if len(res.Installed) > 0 || len(res.Updated) > 0 {
+		slog.Info("[skills] built-in skills updated", "installed", res.Installed, "updated", res.Updated)
+	}
+	if len(res.Customized) > 0 {
+		slog.Info("[skills] edited built-in skills kept as they are", "skills", res.Customized)
+	}
 }

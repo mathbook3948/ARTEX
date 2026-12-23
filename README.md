@@ -559,13 +559,12 @@ local builds, or
 named volumes persist across rebuilds, but `data` and `keys` are no longer directly browsable at the
 project path — inspect or back them up with
 `docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp artex:/app/data ./data` (and
-the same for `/app/keys`, substituting `-f docker-compose.ghcr.yml` for GHCR). `/app/skills` is seeded
-from the image's baked skills the first time the volume is created; with a local checkout you can
-refresh it with
-`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/. artex:/app/skills`,
-while GHCR-only installs without a checkout can either stop the stack (`down`) and remove the
-`skills` volume so the next start re-seeds built-in skills from the new image, or bind-mount a host
-directory of custom skills. **Native-Linux installs on a Linux filesystem do not need this overlay**
+the same for `/app/keys`, substituting `-f docker-compose.ghcr.yml` for GHCR). The `skills`
+volume follows the image: at each start the server installs new built-in skills and updates the ones
+you have not edited, while skills you edited, created or deleted stay as they are. To go back to the
+built-in version of an edited skill, copy it in again, for example
+`docker compose -f docker-compose.yml -f docker-compose.desktop.yml cp ./skills/api-recon/. artex:/app/skills/api-recon`.
+**Native-Linux installs on a Linux filesystem do not need this overlay**
 — there host bind mounts enforce POSIX ownership and modes, so the default `docker-compose.yml`
 already passes the self-test and keeps `./data`, `./keys` and `./skills` on the host. (Note: Docker
 Engine inside WSL2 with the repository under `/mnt/c` hits the same `0777` bind-mount limitation as
@@ -1042,15 +1041,9 @@ Daily cron example (03:20, operator crontab):
 > the database before upgrading.
 
 > **On the [Docker Desktop overlay](#docker-desktop-on-windows-and-macos) (Windows/macOS)**, `data`,
-> `keys` and `skills` are named volumes rather than host directories. `data` and `keys` carry across
-> upgrades the same way, but the `skills` volume is seeded from the image only when it is first
-> created, so a newer image's updated built-in skills do not reach an existing volume. After
-> upgrading, either refresh it from a local checkout with `docker compose -f docker-compose.yml -f
-> docker-compose.desktop.yml cp ./skills/. artex:/app/skills`, or — for GHCR installs without a
-> checkout — stop the stack first (`docker compose -f docker-compose.ghcr.yml -f
-> docker-compose.desktop.yml down`, or `-f docker-compose.yml` for local builds) before removing the
-> volume (`docker volume rm <project>_skills`, checking the project's volume name via `docker compose ... config --volumes` / `docker volume ls`) so the next start re-seeds built-in skills from the new
-> image (alternatively, bind-mount a host directory of custom skills).
+> `keys` and `skills` are named volumes rather than host directories and carry across upgrades the
+> same way. New and updated built-in skills reach the `skills` volume when the server starts; skills
+> you edited, created or deleted there stay as they are.
 
 **Update banner (opt-in, off by default)**: start ARTEX with `ARTEX_UPDATE_CHECK=1` to ask the
 public GitHub releases API for the latest tag, at most once per 24 hours (cached in memory; a

@@ -147,3 +147,20 @@ func TestWorkerImageShipsSkillsAtPanelPath(t *testing.T) {
 		}
 	}
 }
+
+// The desktop overlay mounts a volume over /app/skills, so the server updates it
+// from a second copy in the image that no volume hides.
+func TestDesktopOverlayUpdatesSkillsFromImage(t *testing.T) {
+	for f, want := range map[string]string{
+		"Dockerfile":                 "\nCOPY skills/ /app/builtin-skills/\n",
+		"docker-compose.desktop.yml": "\n      ARTEX_BUILTIN_SKILL_DIR: /app/builtin-skills\n",
+	} {
+		raw, err := os.ReadFile(filepath.Join("..", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.ReplaceAll(string(raw), "\r\n", "\n"), want) {
+			t.Errorf("%s lacks %q", f, strings.TrimSpace(want))
+		}
+	}
+}
